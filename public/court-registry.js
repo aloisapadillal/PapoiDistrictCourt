@@ -394,7 +394,7 @@ card.append(
         
         if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
         if (name === 'Cases') await renderCases();
-        if (name === 'Characters') await renderRoster();
+        if (name === 'Characters') { profile.hidden = true; roster.hidden = false; await renderRoster(); }
         if (name === 'Credentials') await renderCredentials();
         if (name === 'ID Badges') await renderEvidence();
     }
@@ -607,7 +607,19 @@ card.append(
 
         selectedCharacter = character;
 
-        byId('characterSelect').value = id;
+        const select = byId('characterSelect');
+        if (!Array.from(select.options).some(option => option.value === id)) {
+            const option = element('option', character.name || id);
+            option.value = id;
+            select.append(option);
+        }
+        const documentSelect = byId('documentCharacter');
+        if (!Array.from(documentSelect.options).some(option => option.value === id)) {
+            const option = element('option', character.name || id);
+            option.value = id;
+            documentSelect.append(option);
+        }
+        select.value = id;
         await adminCharacter();
 
         profileHeading.textContent = character.name || id;

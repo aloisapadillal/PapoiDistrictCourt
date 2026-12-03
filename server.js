@@ -1,3 +1,4 @@
+const { verifySupabaseRequest } = require('./supabase-auth');
 const {handleResolution}=require('./resolution');
 const {handleDossier}=require('./dossier');
 const { handleRegistry } = require('./registry');
@@ -12,7 +13,7 @@ function send(res,status,obj,headers={}){res.writeHead(status,{'Content-Type':'a
 function hash(code,salt){return crypto.scryptSync(code,salt,64).toString('hex');}
 function valid(code,rec){if(!rec)return false;try{return crypto.timingSafeEqual(Buffer.from(hash(code,rec.salt),'hex'),Buffer.from(rec.codeHash,'hex'));}catch{return false;}}
 function cookie(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('papoi_session='))?.slice(14);}
-function auth(req){const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()){sessions.delete(key);return null;}return s;}
+function auth(req){if(req.supabasePrincipal)return req.supabasePrincipal;const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()){sessions.delete(key);return null;}return s;}
 function setSession(res,principal){const token=crypto.randomBytes(32).toString('hex');sessions.set(crypto.createHash('sha256').update(token).digest('hex'),{...principal,expires:Date.now()+TTL});return {'Set-Cookie':`papoi_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`};}
 async function body(req){let data='',size=0;for await(const chunk of req){size+=chunk.length;if(size>12000000)throw Error('Too large');data+=chunk;}return JSON.parse(data||'{}');}
 function requireRole(req,res,role){const s=auth(req);if(!s||s.role!==role){send(res,403,{error:'Not authorized'});return null;}return s;}
@@ -27,6 +28,9 @@ res.setHeader(
 );
  const url=new URL(req.url,'http://localhost');
  try{
+  const supabaseAuth = await verifySupabaseRequest(req);
+  if(supabaseAuth.present && !supabaseAuth.principal)return send(res,401,{error:'Invalid or unauthorized Supabase session'});
+  if(supabaseAuth.principal)req.supabasePrincipal=supabaseAuth.principal;
   if(!['GET','HEAD'].includes(req.method)){const origin=req.headers.origin;const expected=`http${production?'s':''}://${req.headers.host}`;if(origin&&origin!==expected)return send(res,403,{error:'Origin rejected'});if (
     !String(req.headers['content-type'] || '').startsWith('application/json') &&
     !(

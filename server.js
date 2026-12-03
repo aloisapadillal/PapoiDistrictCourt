@@ -55,7 +55,12 @@ if (await handleRegistry(req, res, url, {
   if(req.method==='POST'&&url.pathname==='/api/login'){
    const key=req.socket.remoteAddress||'unknown',entry=attempts.get(key)||{n:0,until:0};if(entry.until>Date.now())return send(res,429,{error:'Too many attempts. Try again in 15 minutes.'});
    const b=await body(req),isAdmin=b.accountType==='judge',id=String(b.characterId||'').trim().toUpperCase(),code=String(b.accessCode||'');
+   if(b.accountType==='supabase'){
+    try{const email=String(b.characterId||'').trim();if(email.length>254||!email.includes('@')||!code||code.length>256)throw Error('Invalid credentials');const principal=await sb.login(email,code);if(!['judge','faculty'].includes(principal.role))throw Error('Staff role required');attempts.delete(key);return send(res,200,{ok:true,accountType:principal.role},setSession(res,principal));}
+    catch{entry.n++;if(entry.n>=5){entry.until=Date.now()+900000;entry.n=0;}attempts.set(key,entry);return send(res,401,{error:'Invalid credentials or staff access not assigned'});}
+   }
    if(!['judge','character'].includes(b.accountType))return send(res,400,{error:'Invalid account type'});
+   if(production&&(isAdmin||id==='FACULTY'))return send(res,403,{error:'Use Staff / Supabase email'});
    const isFaculty=!isAdmin&&id==='FACULTY';
    const rec=isAdmin?read(ADMIN,null):isFaculty?read(FACULTY,null):read(CHAR)[id];const ok=code.length<=256&&(!rec?.archived)&&valid(code,rec);
 
@@ -64,6 +69,7 @@ if (await handleRegistry(req, res, url, {
   }
   if(req.method==='POST'&&url.pathname==='/api/admin/password'){
    if(!requireRole(req,res,'judge'))return;
+   if(auth(req)?.supabaseToken)return send(res,400,{error:'Manage your password in Supabase'});
    const b=await body(req),current=b.currentPassword,next=b.newPassword;
    const key='password:'+ (req.socket.remoteAddress||'unknown'),entry=attempts.get(key)||{n:0,until:0};
    if(entry.until>Date.now())return send(res,429,{error:'Too many attempts. Try again in 15 minutes.'});

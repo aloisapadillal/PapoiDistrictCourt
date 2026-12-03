@@ -9,11 +9,11 @@
   </div>
 
   <form id="form">
-    <label for="accountType">Access type</label>
-    <select id="accountType">
-      <option value="character">Case Portal</option>
-      <option value="supabase">Chief Justice</option>
-      </select>
+    <nav class="tabs" aria-label="Login type">
+      <button type="button" id="loginCharacterTab" class="active" aria-pressed="true">Character</button>
+      <button type="button" id="loginChiefTab" aria-pressed="false">Chief Justice</button>
+    </nav>
+    <input type="hidden" id="accountType" value="character">
 
     <div id="characterFields">
       <label for="id">Character ID No.</label>

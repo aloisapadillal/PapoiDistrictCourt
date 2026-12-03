@@ -144,7 +144,10 @@ async function openCase(caseId, initialSection = 'Overview') {
     const {records:members}=await request('/api/cases/'+record.id+'/participants');
     const {characters}=await request('/api/admin/characters');const roster=characters.filter(c=>members[c.characterId]);
     if(name==='Credentials'){
-        const rows=await Promise.all(roster.map(c=>request('/api/admin/characters/'+c.characterId)));
+        const all=await request('/api/admin/characters');
+        const rows=[];
+        for(const c of all.characters) rows.push(await request('/api/admin/characters/'+encodeURIComponent(c.characterId)));
+        caseWorkspace.append(element('p','All registered characters and permanent credentials. Case assignment is not required.','muted'));
         const search=element('input');search.placeholder='Search credentials';
         const wrap=element('div','','registry-table-wrap'),table=element('table','','registry-table'),head=element('thead'),hr=element('tr'),body=element('tbody');
         for(const h of ['Name','Role','Character ID','Age','DOB','Address','Access Code','Action'])hr.append(element('th',h));head.append(hr);table.append(head,body);wrap.append(table);
@@ -708,14 +711,11 @@ card.append(
 
         const result = await request('/api/admin/characters');
 
-        const records = await Promise.all(
-            result.characters.map(character =>
-                request(
-                    '/api/admin/characters/' +
-                    encodeURIComponent(character.characterId)
-                )
-            )
-        );
+        const records = [];
+        for (const character of result.characters) {
+            records.push(await request('/api/admin/characters/' + encodeURIComponent(character.characterId)));
+        }
+        credentials.append(element('p', records.length + ' registered characters', 'muted'));
 
         const headers = [
             'Name',

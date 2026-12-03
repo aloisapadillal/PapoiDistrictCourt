@@ -74,7 +74,6 @@
     }
 
     const casePage = addPage('Cases');
-    const overview = addPage('Overview');
     const characters = addPage('Characters');
     const evidence = addPage('ID Badges');
     const credentials = addPage('Credentials');
@@ -334,6 +333,7 @@ async function renderCases() {
 
     casePage.append(
         element('h2', 'Court Cases'),
+        element('p', 'Office of the Chief Justice · Court Registry', 'muted'),
         element(
             'p',
             'Create, manage and organize individual court cases.'
@@ -345,6 +345,11 @@ casePage.append(button('+ Create New Case', () => caseForm()));
     const search=element('input');search.placeholder='Search cases by name, number, class or status';casePage.append(search);
     const result = await request('/api/cases');
     const records = element('div', '', 'registry-cards');
+    const summary = element('div', '', 'case-stats');
+    for (const [count,label] of [[result.cases.length,'Total cases'],[(await request('/api/admin/characters')).characters.length,'Registered characters']]) {
+        const cell=element('div');cell.append(element('strong',String(count)),element('small',label));summary.append(cell);
+    }
+    casePage.insertBefore(summary,search);
 
     if (result.cases.length === 0) {
         records.append(
@@ -403,34 +408,6 @@ card.append(
         item.dataset.page = name;
         navigation.append(item);
     }
-
-    overview.append(
-        element('h2', 'Court Administration'),
-        element(
-            'p',
-            'Office of the Chief Justice · Court Registry',
-            'muted'
-        )
-    );
-
-    const cards = element('div', '', 'registry-cards');
-
-    for (const [name, description] of [
-        ['Characters', 'Browse individual character records'],
-        ['Create Character', 'Register a new fictional identity'],
-        ['Evidence', 'Upload and assign court documents'],
-        ['Credentials', 'Permanent character access registry']
-    ]) {
-        const card = button('', () => navigate(name));
-        card.className = 'registry-card';
-        card.append(
-            element('h3', name),
-            element('p', description)
-        );
-        cards.append(card);
-    }
-
-    overview.append(cards);
 
     const creation = element('section');
     creation.hidden = true;

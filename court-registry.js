@@ -1,0 +1,1319 @@
+
+(() => {
+    'use strict';
+
+    const byId = id => document.getElementById(id);
+
+    function element(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+    }
+
+    function button(text, action) {
+        const node = element('button', text);
+        node.type = 'button';
+        node.addEventListener('click', async () => {
+            try {
+                await action();
+            } catch (error) {
+                alert(error.message);
+            }
+        });
+        return node;
+    }
+
+    async function request(url, method = 'GET', data) {
+        const options = {
+            method,
+            credentials: 'same-origin',
+            cache: 'no-store'
+        };
+
+        if (method !== 'GET') {
+            options.headers = {
+                'Content-Type': 'application/json'
+            };
+            options.body = JSON.stringify(data || {});
+        }
+
+        const response = await fetch(url, options);
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || 'Request failed');
+        }
+
+        return result;
+    }
+
+    function ask(message,action='Confirm',required=''){
+        return new Promise(resolve=>{const dialog=element('dialog','','court-dialog');const input=element('input');const confirmButton=button(action,()=>{if(required&&input.value!==required)return;dialog.close('yes');});dialog.append(element('p',message));if(required){dialog.append(element('label','Type '+required+' to confirm'),input);confirmButton.disabled=true;input.addEventListener('input',()=>{confirmButton.disabled=input.value!==required;});}dialog.append(confirmButton,button('Cancel',()=>dialog.close('no')));dialog.addEventListener('close',()=>{const yes=dialog.returnValue==='yes';dialog.remove();resolve(yes);},{once:true});document.body.append(dialog);dialog.showModal();});
+    }
+    const admin = byId('admin');
+    const createPanel = byId('createForm').closest('.detail');
+    const characterPanel = byId('adminForm').closest('.detail');
+    const notebookPanel = byId('adminNotes').closest('.detail');
+    const oldDocuments = byId('documentForm').closest('.detail');
+
+    const navigation = element('nav', '', 'registry-nav');
+    const workspace = element('div', '', 'registry-workspace');
+
+    admin.insertBefore(navigation, createPanel);
+    admin.insertBefore(workspace, createPanel);
+
+    const pages = {};
+
+    function addPage(name) {
+        const page = element('section', '', 'registry-page');
+        page.hidden = true;
+        workspace.append(page);
+        pages[name] = page;
+        return page;
+    }
+
+    const casePage = addPage('Cases');
+    const overview = addPage('Overview');
+    const characters = addPage('Characters');
+    const creation = addPage('Create Character');
+    const evidence = addPage('ID Badges');
+    const credentials = addPage('Credentials');
+    const courtSettings=addPage('Court Settings');
+
+async function openCase(caseId, initialSection = 'Overview') {
+    const result = await request('/api/cases/' + caseId);
+    const record = result.case;
+
+    casePage.replaceChildren();
+
+    casePage.append(
+        button('← All Cases', async () => {
+            await renderCases();
+        }),
+        element('h2', record.title),
+        element('p', 'Case Number: ' + record.id),
+        element('p', 'Status: ' + record.status),
+        element(
+            'p',
+            'Class: ' + (record.classroom || 'Unassigned')
+        )
+    );
+
+    const caseNavigation = element('nav', '', 'registry-nav');
+    const caseWorkspace = element('div', '', 'registry-page');
+
+    const sections = [
+        'Overview',
+        'Characters',
+        'Teams',
+        'Briefings',
+        'Court Files',
+        'Evidence',
+        'Notebooks',
+        'Credentials',
+        'Settings', 'Final Resolution'
+    ];
+
+    async function showSection(name) {
+        caseWorkspace.replaceChildren();
+
+        for (const item of caseNavigation.children) {
+            item.classList.toggle(
+                'active',
+                item.dataset.section === name
+            );
+        }
+
+        caseWorkspace.append(element('h3', name));
+
+        if (name === 'Overview') {
+            caseWorkspace.append(
+                element(
+                    'p',
+                    record.description || 'No description'
+                )
+            );
+        
+} else if (['Characters','Teams','Briefings'].includes(name)) {
+    await caseRecords(record,name,caseWorkspace);
+ } else if (name === 'Court Files' || name === 'Evidence') {
+    await window.renderInteractiveAdmin(caseWorkspace,record.id,name);
+    const pdfPanel=element('div');caseWorkspace.append(pdfPanel);await renderEvidence(pdfPanel,record.id,name);
+} else if (name === 'Notebooks' || name === 'Credentials') {
+    const {records:members}=await request('/api/cases/'+record.id+'/participants');
+    const {characters}=await request('/api/admin/characters');const roster=characters.filter(c=>members[c.characterId]);
+    if(name==='Credentials'){
+        const rows=await Promise.all(roster.map(c=>request('/api/admin/characters/'+c.characterId)));
+        const search=element('input');search.placeholder='Search credentials';
+        const wrap=element('div','','registry-table-wrap'),table=element('table','','registry-table'),head=element('thead'),hr=element('tr'),body=element('tbody');
+        for(const h of ['Name','Role','Character ID','Age','DOB','Address','Access Code','Action'])hr.append(element('th',h));head.append(hr);table.append(head,body);wrap.append(table);
+        function displayCredentials(){body.replaceChildren();for(const c of rows){const values=[c.name,c.role,c.characterId,c.age,c.dob,c.address,c.accessCode];if(!values.join(' ').toLowerCase().includes(search.value.toLowerCase()))continue;const tr=element('tr');for(const v of values)tr.append(element('td',String(v??'—')||'—'));const action=element('td');if(c.accessCode)action.append(button('Copy',()=>navigator.clipboard.writeText(c.accessCode)));tr.append(action);body.append(tr);}}
+        search.addEventListener('input',displayCredentials);caseWorkspace.append(search,wrap);displayCredentials();
+        caseWorkspace.append(button('Export CSV',()=>{const quote=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};const csv=[['Name','Role','ID','Age','DOB','Address','Access Code'],...rows.map(c=>[c.name,c.role,c.characterId,c.age,c.dob,c.address,c.accessCode])].map(r=>r.map(quote).join(',')).join('\n');const link=element('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download=record.id+'-credentials.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}));
+    }else{const select=element('select'),notes=element('div');for(const c of roster){const o=element('option',c.name);o.value=c.characterId;select.append(o);}async function display(){notes.replaceChildren();if(!select.value)return;const {records}=await request('/api/cases/'+record.id+'/notes');for(const n of records[select.value]||[]){const card=element('div','','note');card.append(element('p',n.content),button('Delete note',async()=>{if(await ask('Delete this note?')){await request('/api/dossier/'+record.id+'/notes/'+n.id+'?characterId='+encodeURIComponent(select.value),'DELETE',{confirm:n.id});await display();}}));notes.append(card);}notes.append(button('Clear notebook',async()=>{if(await ask('Delete all notes for this character in this case?')){await request('/api/dossier/'+record.id+'/notes/all?characterId='+encodeURIComponent(select.value),'DELETE',{confirm:'all'});await display();}}));}select.addEventListener('change',()=>display().catch(e=>alert(e.message)));caseWorkspace.append(select,notes);await display();}
+} else if (name === 'Final Resolution') {
+ const base='/api/resolution/'+record.id,{resolution:r}=await request(base),fields={};
+ for(const [key,label] of Object.entries({plaintiff:'Prosecution / Plaintiff',defendant:'Defendant(s)',start:'Commenced',end:'Concluded',findings:'Charges / Claims and determinations (one per line)',ruling:'Final ruling, reasoning and orders',issued:'Date of issuance'})){const input=element(['findings','ruling'].includes(key)?'textarea':'input');if(['start','end','issued'].includes(key))input.type='date';input.value=r?.[key]||'';input.disabled=!!r?.released;fields[key]=input;caseWorkspace.append(element('label',label),input);}
+ if(r){const a=element('a','Open resolution PDF');a.href=base+'/pdf';a.target='_blank';a.rel='noopener';caseWorkspace.append(a);}
+ if(!r?.released){async function save(release){if(release&&!await ask('Finalize trial and release this resolution to all participants?'))return;await request(base,'PUT',{...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),release});await openCase(record.id,'Final Resolution');}caseWorkspace.append(button('Save draft PDF',()=>save(false)),button('Finalize Trial and Release',()=>save(true)));}else caseWorkspace.append(element('p','Released · Final resolution is locked.'));
+} else if (name === 'Settings') {
+
+const settingsPanel = element('div', '', 'registry-record');
+
+const titleInput = element('input');
+titleInput.value = record.title;
+
+const classroomInput = element('input');
+classroomInput.value = record.classroom || '';
+
+const descriptionInput = element('textarea');
+descriptionInput.value = record.description || '';
+descriptionInput.rows = 5;
+
+const statusInput = element('select');
+
+for (const status of ['Draft', 'Active', 'Closed', 'Archived']) {
+    const option = element('option', status);
+    option.value = status;
+    statusInput.append(option);
+}
+
+statusInput.value = record.status;
+
+settingsPanel.append(
+    element('h3', 'General Settings'),
+    element('label', 'Case Title'),
+    titleInput,
+    element('label', 'Class'),
+    classroomInput,
+    element('label', 'Case Description'),
+    descriptionInput,
+    element('label', 'Case Status'),
+    statusInput,
+    button('Save Changes', async () => {
+        if (!titleInput.value.trim()) {
+            alert('A case title is required.');
+            return;
+        }
+
+        await request(
+            '/api/cases/' + record.id,
+            'PUT',
+            {
+                title: titleInput.value.trim(),
+                classroom: classroomInput.value.trim(),
+                description: descriptionInput.value.trim(),
+                status: statusInput.value
+            }
+        );
+
+        alert('Case settings saved successfully.');
+        await openCase(record.id);
+    })
+);
+
+caseWorkspace.append(settingsPanel, button('Duplicate Case', () => caseForm(record))); 
+
+    const dangerZone = element('div', '', 'registry-record');
+
+    dangerZone.style.borderColor = '#783b3b';
+
+    const heading = element('h3', 'Danger Zone');
+    heading.style.color = '#ef7777';
+
+    const deleteButton = button(
+        'Delete Case Permanently',
+        async () => {
+            if (!(await ask('Permanently delete '+record.title+'? This cannot be undone.','Delete case',record.id))) return;
+
+            await request(
+                '/api/cases/' + record.id,
+                'DELETE',
+                { confirm: record.id }
+            );
+
+            await renderCases();
+        }
+    );
+
+    deleteButton.style.background = '#852e2e';
+    deleteButton.style.color = '#ffffff';
+
+    dangerZone.append(
+        heading,
+        element('h4', 'Delete Case Permanently'),
+        element(
+            'p',
+            'Permanently remove this case and its associated case records. Global character identities and credentials will be preserved.'
+        ),
+        deleteButton
+    );
+
+    caseWorkspace.append(dangerZone);
+
+
+        } else {
+            caseWorkspace.append(
+                element('p', 'This section is not yet configured.')
+            );
+        }
+    }
+    for (const name of sections) {
+        const item = button(name, () => showSection(name));
+        item.dataset.section = name;
+        caseNavigation.append(item);
+    }
+
+    casePage.append(caseNavigation, caseWorkspace);
+
+    await showSection(initialSection);
+}
+
+function caseForm(source) {
+    casePage.replaceChildren();
+    const form = element('div', '', 'assignment-form');
+    const title = element('input'); title.value = source ? source.title + ' — Copy' : '';
+    const classroom = element('input'); classroom.placeholder = 'e.g. 8A, 8B, 8C';
+    const description = element('textarea'); description.rows = 5; description.value = source ? source.description : '';
+    casePage.append(element('h2', source ? 'Duplicate Case' : 'Create New Case'));
+    form.append(element('label','Case Title'),title,element('label','Class'),classroom);
+    if (!source) form.append(element('label','Description'),description);
+    else form.append(element('p','Copies participants, teams, briefings, written records and extracted PDFs. Copies start locked. No notebooks or resolutions are copied.'));
+    form.append(button(source ? 'Duplicate Case' : 'Create Case', async () => {
+        if (!title.value.trim()) throw new Error('Case title is required');
+        await request(source ? '/api/cases/'+source.id+'/duplicate' : '/api/cases','POST',{title:title.value.trim(),classroom:classroom.value.trim(),description:description.value});
+        await renderCases();
+    }),button('Cancel',()=>renderCases()));
+    casePage.append(form);
+}
+
+async function caseRecords(record, name, panel) {
+    const section = {Characters:'participants',Teams:'teams',Briefings:'briefings'}[name];
+    const url = '/api/cases/'+record.id+'/'+section;
+    const {records} = await request(url);
+    const {characters} = await request('/api/admin/characters');
+    const {records:participants} = await request('/api/cases/'+record.id+'/participants');
+    const {records:teams} = await request('/api/cases/'+record.id+'/teams');
+    const form = element('div','','assignment-form');
+    const save = async () => { await request(url,'PUT',{records}); await openCase(record.id,name); };
+    if (name === 'Characters') {
+        for (const c of characters.filter(c=>!c.archived)) {
+            const check = element('input'); check.type='checkbox'; check.checked=!!records[c.characterId];
+            const label=element('label', '', 'registry-check'); label.append(check,element('span',c.name+' · '+c.role));
+            check.addEventListener('change',()=>{if(check.checked) records[c.characterId]={characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()}; else delete records[c.characterId];});
+            form.append(label);
+        }
+    } else if (name === 'Teams') {
+        const input=element('input'); input.placeholder='Team name';
+        form.append(input,button('Add Team',async()=>{if(!input.value.trim())return; const id=crypto.randomUUID(); records[id]={id,name:input.value.trim()}; await save();}));
+        const teamView=element('div');form.append(teamView);
+        const roster=characters.filter(c=>participants[c.characterId]&&!c.archived);
+        async function persist(){await request('/api/cases/'+record.id+'/participants','PUT',{records:participants});}
+        function listTeams(){teamView.replaceChildren();for(const team of Object.values(records)){const card=element('div','','registry-record');const count=roster.filter(c=>participants[c.characterId].teamId===team.id).length;card.append(element('h3',team.name),element('p',count+' member(s)'),button('Open Team',()=>showTeam(team)));teamView.append(card);}if(!Object.keys(records).length)teamView.append(element('p','No teams yet.'));}
+        function showTeam(team){teamView.replaceChildren(button('Back to Teams',listTeams),element('h3',team.name));const members=roster.filter(c=>participants[c.characterId].teamId===team.id);for(const c of members){const card=element('div','','registry-record');card.append(element('p',c.name+' · '+c.role),button('Remove member',async()=>{if(!await ask('Remove '+c.name+' from this team?'))return;participants[c.characterId].teamId=null;try{await persist();}catch(e){participants[c.characterId].teamId=team.id;throw e;}showTeam(team);}));teamView.append(card);}if(!members.length)teamView.append(element('p','No members yet.'));const available=roster.filter(c=>!participants[c.characterId].teamId);const add=button('Add Member',()=>{add.hidden=true;const picker=element('div','','assignment-form');const chosen=[];for(const c of available){const check=element('input');check.type='checkbox';check.addEventListener('change',()=>{if(check.checked)chosen.push(c.characterId);else chosen.splice(chosen.indexOf(c.characterId),1);});const label=element('label','','registry-check');label.append(check,element('span',c.name+' · '+c.role));picker.append(label);}picker.append(button('Add selected members',async()=>{if(!chosen.length)return;for(const id of chosen)participants[id].teamId=team.id;try{await persist();}catch(e){for(const id of chosen)participants[id].teamId=null;throw e;}showTeam(team);}),button('Cancel',()=>showTeam(team)));teamView.append(picker);});add.disabled=!available.length;teamView.append(add);if(!available.length)teamView.append(element('p','No unassigned case characters available.'));}
+        listTeams();
+    } else {
+        const members=characters.filter(c=>participants[c.characterId]&&!c.archived);
+        const categories=['Witnesses','Judges','Police & Detectives','Attorneys','Defendants','Other Characters'];
+        function category(c){const r=String(c.role||'').toLowerCase();if(/judge|justice|magistr/.test(r))return 1;if(/police|detective|officer|cop|investigator/.test(r))return 2;if(/attorney|lawyer|counsel|prosecutor/.test(r))return 3;if(/defendant|accused|suspect/.test(r))return 4;if(/witness|student/.test(r))return 0;return 5;}
+        const view=element('div');form.append(view);let dirty=false;
+        async function leave(next){if(dirty){if(!await ask('Save current briefing before leaving?','Save and continue'))return;await request(url,'PUT',{records});dirty=false;}next();}
+        function folders(){view.replaceChildren(element('h3','Confidential Briefings'));const grid=element('div','','briefing-folders');categories.forEach((name,i)=>{const count=members.filter(c=>category(c)===i).length;const card=button('',()=>list(i));card.classList.add('folder-color-'+i%4);const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 120 100');for(const [d,cls,fill] of [['M7 84V18Q7 10 16 10H43L57 24H104Q113 24 113 33V84Z','folder-front',''],['M15 32H105V81H15Z','','#ECE6D9'],['M7 54Q7 48 15 48H58L72 36H104Q113 36 113 45V85Q113 93 104 93H16Q7 93 7 85Z','folder-front','']]){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);path.setAttribute('stroke','#33312E');path.setAttribute('stroke-width','2');if(cls)path.setAttribute('class',cls);if(fill)path.setAttribute('fill',fill);svg.append(path);}card.append(svg,element('strong',name),element('small',count+' character(s)'));grid.append(card);});view.append(grid);}
+        function list(i){view.replaceChildren(button('Back to folders',folders),element('h3',categories[i]));const people=members.filter(c=>category(c)===i);for(const c of people){const card=element('div','','registry-record');card.append(element('p',c.name+' · '+c.role),button('Open Briefing',()=>edit(c,i)));view.append(card);}if(!people.length)view.append(element('p','No characters in this folder.'));}
+        function edit(c,i){view.replaceChildren(button('Back to '+categories[i],()=>leave(()=>list(i))),element('h3',c.name));const item=records[c.characterId]||(records[c.characterId]={});const editor=element('div','','assignment-form'),message=element('p');for(const [key,label] of [['background','Character Background'],['objectives','Objectives'],['privateInstructions','Confidential Instructions']]){const input=element('textarea');input.rows=5;input.value=Array.isArray(item[key])?item[key].join('\n'):item[key]||'';input.addEventListener('input',()=>{item[key]=input.value;dirty=true;});editor.append(element('label',label),window.papoiToolbar(input),input);}editor.append(button('Save Briefing',async()=>{await request(url,'PUT',{records});dirty=false;message.textContent='Briefing saved.';}),message);view.append(editor);}
+        folders();
+    }
+    if(name==='Characters')form.append(button('Save Changes',save));panel.append(form);
+}
+
+async function renderCases() {
+    casePage.replaceChildren();
+
+    casePage.append(
+        element('h2', 'Court Cases'),
+        element(
+            'p',
+            'Create, manage and organize individual court cases.'
+        )
+    );
+
+casePage.append(button('+ Create New Case', () => caseForm()));
+
+    const search=element('input');search.placeholder='Search cases by name, number, class or status';casePage.append(search);
+    const result = await request('/api/cases');
+    const records = element('div', '', 'registry-cards');
+
+    if (result.cases.length === 0) {
+        records.append(
+            element('p', 'No court cases have been created.')
+        );
+    }
+
+    for (const record of result.cases) {
+        const card = element('div', '', 'registry-record case-tile');
+
+        card.append(
+            element('div', record.id+' · '+record.status,'case-kicker'),
+            element('h3', record.title),
+            element(
+                'p',
+                'Class: ' + (record.classroom || 'Unassigned')
+            ),
+            element('p', record.description || 'No description')
+        );
+
+const counts=await Promise.all([request('/api/cases/'+record.id+'/participants'),request('/api/registry/documents?caseId='+record.id),request('/api/cases/'+record.id+'/notes')]);
+const stats=element('div','','case-stats');for(const [n,label] of [[Object.keys(counts[0].records).length,'Characters'],[counts[1].documents.length,'Documents'],[Object.values(counts[2].records).filter(a=>Array.isArray(a)&&a.length).length,'Notebooks']]){const cell=element('div');cell.append(element('strong',String(n)),element('small',label));stats.append(cell);}card.append(stats);
+card.append(
+    button('Open Case', async () => {
+        await openCase(record.id);
+    })
+);
+
+        records.append(card);
+    }
+    search.addEventListener('input',()=>{for(const card of records.children)card.hidden=!card.textContent.toLowerCase().includes(search.value.toLowerCase());});
+    casePage.append(records);
+}
+
+    async function navigate(name) {
+        for (const [key, page] of Object.entries(pages)) {
+            page.hidden = key !== name;
+        }
+
+        for (const item of navigation.children) {
+            item.classList.toggle(
+                'active',
+                item.dataset.page === name
+            );
+        }
+        
+        if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
+        if (name === 'Cases') await renderCases();
+        if (name === 'Characters') await renderRoster();
+        if (name === 'Credentials') await renderCredentials();
+        if (name === 'ID Badges') await renderEvidence();
+    }
+
+    for (const name of Object.keys(pages)) {
+        const item = button(name, () => navigate(name));
+        item.dataset.page = name;
+        navigation.append(item);
+    }
+
+    overview.append(
+        element('h2', 'Court Administration'),
+        element(
+            'p',
+            'Office of the Chief Justice · Court Registry',
+            'muted'
+        )
+    );
+
+    const cards = element('div', '', 'registry-cards');
+
+    for (const [name, description] of [
+        ['Characters', 'Browse individual character records'],
+        ['Create Character', 'Register a new fictional identity'],
+        ['Evidence', 'Upload and assign court documents'],
+        ['Credentials', 'Permanent character access registry']
+    ]) {
+        const card = button('', () => navigate(name));
+        card.className = 'registry-card';
+        card.append(
+            element('h3', name),
+            element('p', description)
+        );
+        cards.append(card);
+    }
+
+    overview.append(cards);
+
+    creation.append(createPanel);
+
+    // Retain the old document form for compatibility,
+    // but remove it from the visible dashboard.
+    oldDocuments.hidden = true;
+
+    const roster = element('div', '', 'registry-roster');
+    const profile = element('section', '', 'registry-profile');
+    profile.hidden = true;
+
+    characters.append(roster, profile);
+
+    const profileHeading = element('h2');
+    const profileSummary = element('p', '', 'muted');
+    const profileTabs = element('nav', '', 'registry-nav');
+    const profileContent = element('div');
+
+    profile.append(
+        button('← All characters', () => {
+            profile.hidden = true;
+            roster.hidden = false;
+            renderRoster();
+        }),
+        profileHeading,
+        profileSummary,
+        profileTabs,
+        profileContent
+    );
+
+    const editForm = byId('adminForm');
+    const management = byId('archiveCharacter').closest('.management');
+
+    const profileSections = {};
+
+    for (const name of [
+        'Profile',
+        'ID Badge',
+        'Private Information',
+        'Role Instructions',
+        'Documents',
+        'Notebook',
+        'Credentials',
+        'Management'
+    ]) {
+        const section = element('section', '', 'detail');
+        section.hidden = true;
+        profileContent.append(section);
+        profileSections[name] = section;
+
+        profileTabs.append(button(name, async () => {
+            for (const [key, panel] of Object.entries(profileSections)) {
+                panel.hidden = key !== name;
+            }
+
+            if (name === 'Documents' || name === 'ID Badge') {
+                await renderCharacterDocuments(name);
+            }
+        }));
+    }
+
+    profileSections.Profile.append(characterPanel);
+    profileSections.Notebook.append(notebookPanel);
+    profileSections.Management.append(management);
+
+    function moveField(id, target) {
+        const field = byId(id);
+        const label = document.querySelector(
+            'label[for="' + id + '"]'
+        );
+
+        if (label) target.append(label);
+        target.append(field);
+
+        // Keep the field connected to the existing save form.
+        field.setAttribute('form', 'adminForm');
+    }
+
+    moveField(
+        'editPrivate',
+        profileSections['Private Information']
+    );
+
+    moveField(
+        'editObjectives',
+        profileSections['Role Instructions']
+    );
+
+    for (const name of ['Private Information', 'Role Instructions']) {
+        profileSections[name].append(
+            button('Save changes', () => {
+                editForm.requestSubmit();
+            })
+        );
+    }
+
+    const oldEvidenceField = byId('editEvidence');
+    const oldEvidenceLabel = document.querySelector(
+        'label[for="editEvidence"]'
+    );
+
+    oldEvidenceField.hidden = true;
+    if (oldEvidenceLabel) oldEvidenceLabel.hidden = true;
+
+    byId('revealCredentials').hidden = true;
+
+    const personalCredentials = element('div');
+    profileSections.Credentials.append(personalCredentials);
+
+    let selectedCharacter = null;
+
+    async function renderRoster() {
+        const result = await request('/api/admin/characters');
+
+        roster.replaceChildren(
+            element('h2', 'Character Registry'),
+            button('＋ Create character', () => navigate('Create Character'))
+        );
+
+        const search = element('input');
+        search.placeholder = 'Search name, role or character ID';
+
+        const records = element('div', '', 'registry-records');
+
+        function display() {
+            records.replaceChildren();
+
+            const term = search.value.toLowerCase();
+
+            for (const character of result.characters) {
+                const searchable = [
+                    character.name,
+                    character.role,
+                    character.characterId
+                ].join(' ').toLowerCase();
+
+                if (!searchable.includes(term)) continue;
+
+                const row = button('', () =>
+                    openCharacter(character.characterId)
+                );
+
+                row.className = 'registry-record';
+
+                row.append(
+                    element(
+                        'strong',
+                        character.name || character.characterId
+                    ),
+                    element(
+                        'span',
+                        character.characterId + ' · ' + character.role
+                    ),
+                    element(
+                        'small',
+                        character.archived ? 'Archived' : 'Active'
+                    )
+                );
+
+                records.append(row);
+            }
+        }
+
+        search.addEventListener('input', display);
+        roster.append(search, records);
+        display();
+    }
+
+    async function openCharacter(id) {
+        const character = await request(
+            '/api/admin/characters/' + encodeURIComponent(id)
+        );
+
+        selectedCharacter = character;
+
+        byId('characterSelect').value = id;
+        await adminCharacter();
+
+        profileHeading.textContent = character.name || id;
+
+        profileSummary.textContent = [
+            character.characterId,
+            character.role,
+            character.age ? 'Age ' + character.age : '',
+            character.archived ? 'Archived' : 'Active'
+        ].filter(Boolean).join(' · ');
+
+        personalCredentials.replaceChildren(
+            element('h3', 'Permanent credentials'),
+            element('p', 'Character ID: ' + id),
+            element(
+                'p',
+                'Access code: ' +
+                (character.accessCode || 'Legacy code — not recoverable')
+            )
+        );
+
+        if (character.accessCode) {
+            personalCredentials.append(
+                button('Copy credentials', () =>
+                    navigator.clipboard.writeText(
+                        id + '\n' + character.accessCode
+                    )
+                )
+            );
+        }
+
+        roster.hidden = true;
+        profile.hidden = false;
+
+        for (const [name, section] of Object.entries(profileSections)) {
+            section.hidden = name !== 'Profile';
+        }
+    }
+
+    async function renderCharacterDocuments(name) {
+        const section = profileSections[name];
+
+        section.replaceChildren(element('h3', name));
+
+        if (!selectedCharacter) return;
+
+        const result = await request('/api/registry/documents');
+
+        const documents = result.documents.filter(doc => {
+            const assigned =
+                doc.everyone ||
+                doc.characterIds.includes(
+                    selectedCharacter.characterId
+                );
+
+            return assigned && (
+                name === 'ID Badge'
+                    ? doc.category === 'ID Badge'
+                    : doc.category !== 'ID Badge'
+            );
+        });
+
+        if (!documents.length) {
+            section.append(
+                element('p', 'No documents assigned yet.', 'muted')
+            );
+        }
+
+        for (const doc of documents) {
+            const row = element('div', '', 'registry-record');
+
+            row.append(
+                element('strong', doc.title),
+                element('span', doc.category),
+                element('small', doc.released ? 'Released' : 'Locked'),
+                documentLink(doc)
+            );
+
+            section.append(row);
+        }
+
+        section.append(
+            button('Manage document assignments', () =>
+                navigate('ID Badges')
+            )
+        );
+    }
+
+    function documentLink(doc) {
+        const link = element('a', 'Open PDF');
+        link.href = '/api/registry/documents/' + doc.id;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        return link;
+    }
+
+    async function renderCredentials() {
+        credentials.replaceChildren(
+            element('h2', 'Character Credentials Registry')
+        );
+
+        const result = await request('/api/admin/characters');
+
+        const records = await Promise.all(
+            result.characters.map(character =>
+                request(
+                    '/api/admin/characters/' +
+                    encodeURIComponent(character.characterId)
+                )
+            )
+        );
+
+        const headers = [
+            'Name',
+            'Role',
+            'Character ID',
+            'Age',
+            'DOB',
+            'Address',
+            'Access Code',
+            'Status'
+        ];
+
+        const rows = records.map(character => [
+            character.name,
+            character.role,
+            character.characterId,
+            character.age ?? '',
+            character.dob || '',
+            character.address || '',
+            character.accessCode || '',
+            character.archived ? 'Archived' : 'Active'
+        ]);
+
+        const search = element('input');
+        search.placeholder = 'Search credentials';
+
+        const tableWrap = element('div', '', 'registry-table-wrap');
+        const table = element('table', '', 'registry-table');
+
+        const head = element('thead');
+        const headerRow = element('tr');
+
+        for (const header of headers) {
+            headerRow.append(element('th', header));
+        }
+
+        head.append(headerRow);
+        table.append(head);
+
+        const tbody = element('tbody');
+        table.append(tbody);
+
+        function display() {
+            tbody.replaceChildren();
+
+            for (const row of rows) {
+                if (!row.join(' ').toLowerCase().includes(
+                    search.value.toLowerCase()
+                )) continue;
+
+                const tr = element('tr');
+
+                row.forEach((value, index) => {
+                    tr.append(element(
+                        'td',
+                        value || (index === 6 ? 'Not recoverable' : '')
+                    ));
+                });
+
+                tbody.append(tr);
+            }
+        }
+
+        search.addEventListener('input', display);
+
+        function csvCell(value) {
+            let text = String(value || '');
+
+            if (/^[=+\-@\t\r]/.test(text)) {
+                text = "'" + text;
+            }
+
+            return '"' + text.replace(/"/g, '""') + '"';
+        }
+
+        credentials.append(
+            search,
+            button('Export credentials CSV', () => {
+                const csv = [headers, ...rows]
+                    .map(row => row.map(csvCell).join(','))
+                    .join('\r\n');
+
+                const url = URL.createObjectURL(
+                    new Blob(['\uFEFF', csv], {
+                        type: 'text/csv;charset=utf-8'
+                    })
+                );
+
+                const link = element('a');
+                link.href = url;
+                link.download = 'papoi-character-credentials.csv';
+                link.click();
+
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }),
+            tableWrap
+        );
+
+        tableWrap.append(table);
+        display();
+    }
+
+    async function renderEvidence(target = evidence, caseId = '', section = '') {
+        target.replaceChildren(
+            element('h2', caseId ? section : 'Global ID Badge Library'),
+            element(
+                'p',
+                'Upload completed Canva documents as a master PDF.',
+                'muted'
+            )
+        );
+
+        const upload = element('input');
+        upload.type = 'file';
+        upload.accept = 'application/pdf';
+
+        const title = element('input');
+        title.placeholder = 'Master case file title';
+
+        target.append(
+            title,
+            upload,
+            button('Upload master PDF', async () => {
+                const file = upload.files[0];
+
+                if (!file) throw new Error('Select a PDF first.');
+
+                const response = await fetch(
+                    '/api/registry/masters?title=' +
+                    encodeURIComponent(title.value || file.name) + '&caseId=' + encodeURIComponent(caseId),
+                    {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/pdf'
+                        },
+                        body: file
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Upload failed');
+                }
+
+                await renderEvidence(target,caseId,section);
+            })
+        );
+
+        const masters = await request('/api/registry/masters?caseId='+encodeURIComponent(caseId));
+
+        target.append(element('h3', 'Master case files'));
+
+        for (const master of masters.masters) {
+            const panel = element('div', '', 'detail');
+
+            const link = element('a', 'Preview master PDF');
+            link.href = '/api/registry/masters/' + master.id;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+
+            panel.append(
+                element('h3', master.title),
+                element('p', master.pageCount + ' pages'),
+                link,
+                
+button('Select and assign pages', () =>
+    assignmentForm(master, panel, target, caseId, section)
+),
+
+button('Delete master PDF', async () => {
+    const confirmed = await ask(
+        'Permanently delete "' + master.title + '"?\n\n' +
+        'Previously extracted documents and student ' +
+        'assignments will remain available.\n\n' +
+        'This action cannot be undone.'
+    );
+
+    if (!confirmed) return;
+
+    const result = await request(
+        '/api/registry/masters/' + master.id,
+        'DELETE',
+        {
+            confirm: master.id
+        }
+    );
+
+    alert(
+        'Master PDF deleted successfully.\n' +
+        result.preservedDocuments +
+        ' assigned document(s) preserved.'
+    );
+
+    await renderEvidence(target,caseId,section);
+})
+            );
+
+            target.append(panel);
+        }
+
+        target.append(element('h3', 'Assigned documents'));
+
+        const result = await request('/api/registry/documents?caseId='+encodeURIComponent(caseId));
+
+        if(caseId){
+ const {cases}=await request('/api/cases'); const source=element('select'); const docs=element('select');
+ for(const c of cases.filter(c=>c.id!==caseId)){const o=element('option',c.title);o.value=c.id;source.append(o);}
+ async function load(){docs.replaceChildren();if(!source.value)return;const r=await request('/api/registry/documents?caseId='+encodeURIComponent(source.value));for(const d of r.documents){const o=element('option',d.title);o.value=d.id;docs.append(o);}}
+ source.addEventListener('change',()=>load().catch(e=>alert(e.message))); await load();
+ target.append(element('h3','Import a document (locked, no recipients)'),source,docs,button('Import selected PDF',async()=>{if(!docs.value)return;await request('/api/registry/import?caseId='+encodeURIComponent(caseId),'POST',{id:docs.value});await renderEvidence(target,caseId,section);}));
+ }
+ for (const doc of result.documents.filter(d=>(!caseId ? d.category==='ID Badge' : true) && (!caseId || (section==='Evidence' ? d.category==='Evidence' : d.category!=='Evidence')))) {
+            const panel = element('div', '', 'detail');
+
+            panel.append(
+                element('h3', doc.title),
+                element('p', doc.category),
+                element('p', 'Source pages: ' + doc.pages.join(', ')),
+                element(
+                    'p',
+                    'Assigned to: ' +
+                    (doc.everyone
+                        ? 'Everyone'
+                        : doc.characterIds.join(', ') || 'Nobody')
+                ),
+                documentLink(doc),
+                button('Edit recipients',()=>editRecipients(doc,panel,target,caseId,section)),
+                button(
+                    doc.released ? 'Lock document' : 'Release document',
+                    async () => {
+                        await request(
+                            '/api/registry/documents/' + doc.id,
+                            'PUT',
+                            { released: !doc.released }
+                        );
+
+                        await renderEvidence(target,caseId,section);
+                    }
+                ),
+                button('Remove document', async () => {
+                    if (!(await ask('Remove ' + doc.title + '?'))) return;
+
+                    await request(
+                        '/api/registry/documents/' + doc.id,
+                        'DELETE',
+                        { confirm: doc.id }
+                    );
+
+                    await renderEvidence(target,caseId,section);
+                })
+            );
+
+            target.append(panel);
+        }
+    }
+
+async function buildPageGallery(master, pagesInput, container) {
+    const gallery = element('div', '', 'pdf-gallery');
+    const toolbar = element('div', '', 'pdf-toolbar');
+    const status = element('p', 'Loading PDF pages...');
+    const preview = element('div', '', 'pdf-preview');
+
+    preview.hidden = true;
+
+    const selected = new Set();
+    const thumbnails = new Map();
+
+    function updateSelection() {
+        const numbers = [...selected].sort((a, b) => a - b);
+
+        pagesInput.value = numbers.join(', ');
+
+        status.textContent =
+            numbers.length + ' of ' +
+            master.pageCount + ' pages selected';
+
+        for (const [number, card] of thumbnails) {
+            card.classList.toggle(
+                'selected',
+                selected.has(number)
+            );
+
+            card.setAttribute(
+                'aria-pressed',
+                String(selected.has(number))
+            );
+        }
+    }
+
+    toolbar.append(
+        status,
+        button('Select all', () => {
+            for (let n = 1; n <= master.pageCount; n++) {
+                selected.add(n);
+            }
+
+            updateSelection();
+        }),
+        button('Clear selection', () => {
+            selected.clear();
+            updateSelection();
+        })
+    );
+
+    container.append(toolbar, preview, gallery);
+
+    try {
+        const pdfjs = await import('/pdfjs/pdf.mjs');
+
+        pdfjs.GlobalWorkerOptions.workerSrc =
+            '/pdfjs/pdf.worker.mjs';
+
+        const pdf = await pdfjs.getDocument({
+            url: '/api/registry/masters/' + master.id,
+            isEvalSupported: false,
+            useSystemFonts: true
+        }).promise;
+
+        async function renderPage(number, canvas, width) {
+            const page = await pdf.getPage(number);
+
+            const original = page.getViewport({
+                scale: 1
+            });
+
+            const viewport = page.getViewport({
+                scale: width / original.width
+            });
+
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+
+            await page.render({
+                canvasContext: canvas.getContext('2d'),
+                canvas,
+                viewport
+            }).promise;
+        }
+
+        async function openPreview(number) {
+            preview.replaceChildren();
+
+            const canvas = element('canvas');
+
+            preview.append(
+                element('h3', 'Page ' + number),
+                button('Close preview', () => {
+                    preview.hidden = true;
+                }),
+                button(
+                    selected.has(number)
+                        ? 'Remove from selection'
+                        : 'Add to selection',
+                    () => {
+                        if (selected.has(number)) {
+                            selected.delete(number);
+                        } else {
+                            selected.add(number);
+                        }
+
+                        updateSelection();
+                        openPreview(number);
+                    }
+                ),
+                canvas
+            );
+
+            preview.hidden = false;
+
+            await renderPage(number, canvas, 1100);
+
+            preview.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+
+        pagesInput.addEventListener('input', () => {
+            const numbers = new Set();
+
+            for (const item of pagesInput.value.split(',')) {
+                const value = item.trim();
+
+                if (/^\d+$/.test(value)) {
+                    const n = Number(value);
+
+                    if (n >= 1 && n <= pdf.numPages) {
+                        numbers.add(n);
+                    }
+                } else if (/^\d+\s*-\s*\d+$/.test(value)) {
+                    const [start, end] =
+                        value.split('-').map(Number);
+
+                    if (
+                        start >= 1 &&
+                        end <= pdf.numPages &&
+                        end >= start
+                    ) {
+                        for (let n = start; n <= end; n++) {
+                            numbers.add(n);
+                        }
+                    }
+                }
+            }
+
+            selected.clear();
+
+            for (const number of numbers) {
+                selected.add(number);
+            }
+
+            for (const [number, card] of thumbnails) {
+                card.classList.toggle(
+                    'selected',
+                    selected.has(number)
+                );
+
+                card.setAttribute(
+                    'aria-pressed',
+                    String(selected.has(number))
+                );
+            }
+
+            status.textContent =
+                selected.size + ' of ' +
+                pdf.numPages + ' pages selected';
+        });
+
+        for (let n = 1; n <= pdf.numPages; n++) {
+            const wrapper = element(
+                'div',
+                '',
+                'pdf-page-wrapper'
+            );
+
+            const card = button('', () => {
+                if (selected.has(n)) {
+                    selected.delete(n);
+                } else {
+                    selected.add(n);
+                }
+
+                updateSelection();
+            });
+
+            card.className = 'pdf-page-card';
+            card.setAttribute('aria-pressed', 'false');
+
+            const canvas = element('canvas');
+
+            card.append(
+                canvas,
+                element('span', 'Page ' + n)
+            );
+
+            wrapper.append(
+                card,
+                button('Enlarge page', () => openPreview(n))
+            );
+
+            thumbnails.set(n, card);
+            gallery.append(wrapper);
+
+            try {
+                await renderPage(n, canvas, 240);
+            } catch (error) {
+                card.append(
+                    element('p', 'Preview unavailable')
+                );
+            }
+        }
+
+        status.textContent =
+            selected.size + ' of ' +
+            pdf.numPages + ' pages selected';
+
+    } catch (error) {
+        status.textContent =
+            'PDF preview unavailable: ' + error.message;
+
+        gallery.append(
+            element(
+                'p',
+                'You can still assign pages using the page-range field.'
+            )
+        );
+    }
+}
+    async function editRecipients(doc,panel,target,caseId,section){
+        const old=panel.querySelector('.assignment-form');if(old)old.remove();
+        const form=element('div','','assignment-form');panel.append(form);
+        const {characters}=await request('/api/admin/characters');
+        const members=caseId?(await request('/api/cases/'+caseId+'/participants')).records:{};
+        const teams=caseId?(await request('/api/cases/'+caseId+'/teams')).records:{};
+        function check(label,checked){const row=element('label','','registry-check'),input=element('input');input.type='checkbox';input.checked=checked;row.append(input,document.createTextNode(label));form.append(row);return input;}
+        const everyone=caseId?check('All case participants',doc.everyone):{checked:false};
+        const people=characters.filter(c=>!c.archived&&(!caseId||members[c.characterId])).map(c=>({id:c.characterId,input:check(c.name,doc.characterIds.includes(c.characterId))}));
+        const groups=Object.entries(teams).map(([id,t])=>({id,input:check('Team: '+t.name,(doc.teamIds||[]).includes(id))}));
+        form.append(button('Save recipients',async()=>{await request('/api/registry/documents/'+doc.id,'PUT',{characterIds:people.filter(c=>c.input.checked).map(c=>c.id),teamIds:groups.filter(c=>c.input.checked).map(c=>c.id),everyone:everyone.checked});await renderEvidence(target,caseId,section);}));
+    }
+    async function assignmentForm(master, panel, target, caseId, section) {
+        const previous = panel.querySelector('.assignment-form');
+        if (previous) previous.remove();
+
+        const form = element('div', '', 'assignment-form');
+
+        const title = element('input');
+        title.placeholder = 'Document title';
+
+        const pages = element('input');
+        pages.placeholder = 'Pages: e.g. 1, 5-8, 12';
+
+        const category = element('select');
+
+        for (const name of [
+            'ID Badge',
+            'Court File',
+            'Claim',
+            'Witness Statement',
+            'Evidence',
+            'Police Report',
+            'Other'
+        ]) {
+            if (caseId ? name === 'ID Badge' : name !== 'ID Badge') continue;
+            const option = element('option', name);
+            option.value = name;
+            category.append(option);
+        }
+
+        form.append(
+            element('label', 'Document title'),
+            title,
+            element('label', 'Page selection'),
+            pages,
+            element('label', 'Document category'),
+            category,
+            element('h3', 'Assign to characters')
+        );
+
+        const result = await request('/api/admin/characters');
+        const choices = [];
+
+        function checkbox(text) {
+            const label = element('label', '', 'registry-check');
+            const input = element('input');
+            input.type = 'checkbox';
+            label.append(input, document.createTextNode(text));
+            form.append(label);
+            return input;
+        }
+
+        const members = caseId ? (await request('/api/cases/'+caseId+'/participants')).records : {};
+        const teams = caseId ? (await request('/api/cases/'+caseId+'/teams')).records : {};
+        const teamChoices = Object.entries(teams).map(([id,t])=>({id,input:checkbox('Team: '+t.name)}));
+        const everyone = caseId ? checkbox('All case participants') : {checked:false};
+
+        for (const character of result.characters) {
+            if (character.archived || (caseId && !members[character.characterId])) continue;
+
+            const input = checkbox(
+                character.name + ' · ' + character.characterId
+            );
+
+            choices.push({
+                id: character.characterId,
+                input
+            });
+        }
+
+        if(caseId)category.value=section==='Evidence'?'Evidence':'Court File';
+        const released = checkbox('Release immediately');
+        if(!caseId)released.checked=true;
+
+        form.append(
+            button('Save assigned document', async () => {
+                await request('/api/registry/documents', 'POST', {
+                    masterId: master.id,
+                    title: title.value,
+                    pages: pages.value,
+                    category: category.value,
+                    characterIds: choices
+                        .filter(choice => choice.input.checked)
+                        .map(choice => choice.id),
+                    teamIds: teamChoices.filter(c=>c.input.checked).map(c=>c.id),
+                    everyone: everyone.checked,
+                    released: released.checked
+                });
+
+                await renderEvidence(target,caseId,section);
+            })
+        );
+
+        panel.append(form);
+        await buildPageGallery(master, pages, form);
+    }
+
+    window.openCourtCases = () => navigate('Cases');
+    if (!byId('admin').hidden) window.openCourtCases().catch(error=>casePage.append(element('p',error.message)));
+})();

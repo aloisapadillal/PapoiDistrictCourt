@@ -1,0 +1,480 @@
+
+/* PAPOI DISTRICT COURT — COURT REGISTRY */
+
+:root {
+    --court-gold: #c5a35d;
+    --court-black: #141414;
+    --court-panel: #1c1c1c;
+    --court-border: #38342c;
+    --court-text: #eae7e0;
+    --court-muted: #a5a5a5;
+}
+
+#admin [hidden] {
+    display: none !important;
+}
+
+/* Navigation */
+
+.registry-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px 0;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--court-border);
+}
+
+.registry-nav button {
+    background: transparent;
+    color: var(--court-muted);
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 12px 18px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.15s, color 0.15s;
+}
+
+.registry-nav button:hover {
+    color: var(--court-gold);
+    background: var(--court-panel);
+}
+
+.registry-nav button.active {
+    color: var(--court-gold);
+    background: var(--court-panel);
+    border-color: var(--court-gold);
+}
+
+/* Main workspace */
+
+.registry-workspace {
+    width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+    color: var(--court-text);
+}
+
+.registry-page {
+    width: 100%;
+    padding: 12px 0 30px;
+}
+
+.registry-page h2 {
+    color: var(--court-gold);
+    font-size: 25px;
+    font-weight: 500;
+    margin: 0 0 16px;
+}
+
+.registry-page h3 {
+    color: var(--court-gold);
+    font-size: 17px;
+    font-weight: 500;
+    margin: 18px 0 12px;
+}
+
+.registry-page .muted {
+    color: var(--court-muted);
+    line-height: 1.6;
+}
+
+/* Overview cards */
+
+.registry-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 28px;
+}
+
+.registry-card {
+    display: block;
+    width: 100%;
+    min-height: 145px;
+    padding: 24px;
+    text-align: left;
+    background: var(--court-panel);
+    border: 1px solid var(--court-border);
+    border-radius: 8px;
+    color: var(--court-text);
+    cursor: pointer;
+    transition: border-color 0.15s;
+}
+
+.registry-card:hover {
+    border-color: var(--court-gold);
+}
+
+.registry-card h3 {
+    margin: 0 0 12px;
+    font-size: 20px;
+}
+
+.registry-card p {
+    color: var(--court-muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+/* Character registry */
+
+.registry-roster {
+    width: 100%;
+}
+
+.registry-records {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.registry-record {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    width: 100%;
+    padding: 18px;
+    margin-bottom: 8px;
+    background: var(--court-panel);
+    border: 1px solid var(--court-border);
+    border-radius: 6px;
+    color: var(--court-text);
+    text-align: left;
+}
+
+button.registry-record {
+    cursor: pointer;
+}
+
+button.registry-record:hover {
+    border-color: var(--court-gold);
+}
+
+.registry-record strong {
+    flex: 1;
+    min-width: 150px;
+    color: var(--court-text);
+    font-size: 16px;
+}
+
+.registry-record span {
+    color: var(--court-muted);
+    font-size: 13px;
+}
+
+.registry-record small {
+    color: var(--court-gold);
+    font-size: 12px;
+}
+
+/* Individual character profiles */
+
+.registry-profile {
+    width: 100%;
+}
+
+.registry-profile > h2 {
+    margin-top: 24px;
+    font-size: 30px;
+}
+
+.registry-profile .registry-nav {
+    margin-top: 20px;
+}
+
+.registry-profile .detail,
+.registry-page .detail {
+    background: var(--court-panel);
+    border: 1px solid var(--court-border);
+    border-radius: 8px;
+    padding: 22px;
+    margin: 16px 0;
+    min-width: 0;
+}
+
+/* Forms */
+
+.registry-page input:not([type="checkbox"]),
+.registry-page textarea,
+.registry-page select {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0 14px;
+    background: var(--court-black);
+    color: var(--court-text);
+    border: 1px solid var(--court-border);
+    border-radius: 5px;
+    font-size: 14px;
+}
+
+.registry-page input:focus,
+.registry-page textarea:focus,
+.registry-page select:focus {
+    outline: 1px solid var(--court-gold);
+}
+
+.registry-page textarea {
+    min-height: 130px;
+    resize: vertical;
+}
+
+.registry-page label {
+    color: var(--court-muted);
+    font-size: 13px;
+}
+
+.registry-page button:not(.registry-card):not(.registry-record) {
+    margin: 4px;
+}
+
+.registry-page a {
+    color: var(--court-gold);
+    text-decoration: none;
+}
+
+.registry-page a:hover {
+    text-decoration: underline;
+}
+
+/* Evidence assignments */
+
+.assignment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 22px;
+    padding: 20px;
+    background: var(--court-black);
+    border: 1px solid var(--court-border);
+    border-radius: 6px;
+}
+
+.registry-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-bottom: 1px solid var(--court-border);
+    cursor: pointer;
+}
+
+.registry-check input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--court-gold);
+}
+
+/* Spreadsheet-style credentials registry */
+
+.registry-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 24px;
+    border: 1px solid var(--court-border);
+    border-radius: 6px;
+}
+
+.registry-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.registry-table th {
+    padding: 16px;
+    color: var(--court-gold);
+    background: #24221e;
+    border: 1px solid var(--court-border);
+    font-weight: 500;
+}
+
+.registry-table td {
+    padding: 14px 16px;
+    border: 1px solid var(--court-border);
+    color: var(--court-text);
+}
+
+.registry-table tbody tr:nth-child(even) {
+    background: #1b1b1b;
+}
+
+.registry-table tbody tr:hover {
+    background: #29261f;
+}
+
+.registry-table td:nth-child(3),
+.registry-table td:nth-child(4) {
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+
+/* Mobile layout */
+
+@media (max-width: 700px) {
+    .registry-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .registry-nav {
+        gap: 4px;
+    }
+
+    .registry-nav button {
+        padding: 10px;
+        font-size: 12px;
+    }
+
+    .registry-record {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .registry-profile .detail,
+    .registry-page .detail {
+        padding: 14px;
+    }
+
+    .registry-page h2 {
+        font-size: 22px;
+    }
+
+    .registry-table {
+        font-size: 12px;
+    }
+}
+
+/* VISUAL PDF PAGE SELECTOR */
+
+.pdf-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px;
+    margin-top: 20px;
+    background: #1c1c1c;
+    border: 1px solid var(--court-border);
+    border-radius: 6px;
+}
+
+.pdf-toolbar p {
+    flex: 1;
+    color: var(--court-gold);
+    font-size: 14px;
+    margin: 0;
+}
+
+.pdf-gallery {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill, minmax(150px, 1fr)
+    );
+    gap: 16px;
+    padding: 16px 0;
+    max-height: 650px;
+    overflow-y: auto;
+}
+
+.pdf-page-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    min-width: 0;
+}
+
+.pdf-page-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    margin: 0 !important;
+    background: #222222;
+    border: 2px solid #444444;
+    border-radius: 6px;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color 0.15s,
+                background 0.15s;
+}
+
+.pdf-page-card:hover {
+    border-color: var(--court-gold);
+}
+
+.pdf-page-card.selected {
+    border-color: var(--court-gold);
+    background: #383020;
+    box-shadow: 0 0 0 1px var(--court-gold);
+}
+
+.pdf-page-card canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: white;
+    border-radius: 2px;
+}
+
+.pdf-page-card span {
+    color: var(--court-text);
+    font-size: 13px;
+}
+
+.pdf-page-card.selected span {
+    color: var(--court-gold);
+    font-weight: bold;
+}
+
+.pdf-page-card.selected span::before {
+    content: "✓ ";
+}
+
+.pdf-page-wrapper > button:last-child {
+    font-size: 12px;
+    padding: 8px;
+}
+
+.pdf-preview {
+    padding: 20px;
+    margin: 16px 0;
+    background: #181818;
+    border: 1px solid var(--court-gold);
+    border-radius: 8px;
+}
+
+.pdf-preview canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 900px;
+    margin: 20px auto 0;
+    background: white;
+}
+
+.pdf-preview[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 700px) {
+    .pdf-gallery {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .pdf-preview {
+        padding: 10px;
+    }
+}
+
+.court-dialog{background:#1c1c1c;color:#eee;border:1px solid #c5a35d;border-radius:12px;padding:24px;max-width:min(480px,90vw)}.court-dialog::backdrop{background:#000a}.court-dialog button{margin:8px}.registry-cards [hidden]{display:none!important}

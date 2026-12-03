@@ -1,0 +1,646 @@
+const {getCase,caseFolder,readJSON} = require('./cases');
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { PDFDocument } = require('pdf-lib');
+
+const ROOT = path.join(__dirname, 'private', 'registry');
+const MASTERS = path.join(ROOT, 'masters');
+const DOCUMENTS = path.join(ROOT, 'documents');
+const DATABASE = path.join(ROOT, 'registry.json');
+
+for (const folder of [ROOT, MASTERS, DOCUMENTS]) {
+    fs.mkdirSync(folder, {
+        recursive: true,
+        mode: 0o700
+    });
+}
+
+const CATEGORIES = [
+    'ID Badge',
+    'Court File',
+    'Claim',
+    'Witness Statement',
+    'Evidence',
+    'Police Report',
+    'Other'
+];
+
+function readRegistry() {
+    if (!fs.existsSync(DATABASE)) {
+        return {
+            masters: {},
+            documents: {}
+        };
+    }
+
+    return JSON.parse(
+        fs.readFileSync(DATABASE, 'utf8')
+    );
+}
+
+function saveRegistry(data) {
+    const temporary = DATABASE + '.tmp';
+
+    fs.writeFileSync(
+        temporary,
+        JSON.stringify(data, null, 2),
+        { mode: 0o600 }
+    );
+
+    fs.renameSync(temporary, DATABASE);
+}
+
+function parsePages(selection, totalPages) {
+    const pages = [];
+
+    for (const item of String(selection).split(',')) {
+        const value = item.trim();
+
+        if (/^\d+$/.test(value)) {
+            pages.push(Number(value));
+        } else if (/^\d+\s*-\s*\d+$/.test(value)) {
+            const [start, end] = value
+                .split('-')
+                .map(Number);
+
+            if (
+                start < 1 ||
+                end > totalPages ||
+                end < start
+            ) {
+                throw new Error('Invalid page range');
+            }
+
+            for (let n = start; n <= end; n++) {
+                pages.push(n);
+            }
+        } else {
+            throw new Error('Invalid page selection');
+        }
+    }
+
+    if (
+        !pages.length ||
+        pages.some(n => n < 1 || n > totalPages)
+    ) {
+        throw new Error('Page outside document range');
+    }
+
+    return [...new Set(pages)];
+}
+
+async function readUpload(req) {
+    const chunks = [];
+    let size = 0;
+
+    for await (const chunk of req) {
+        size += chunk.length;
+
+        if (size > 100 * 1024 * 1024) {
+            throw new Error('PDF exceeds 100 MB');
+        }
+
+        chunks.push(chunk);
+    }
+
+    return Buffer.concat(chunks);
+}
+
+function sendPDF(res, bytes, filename) {
+    res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition':
+            `inline; filename="${filename}"`,
+        'Content-Length': bytes.length,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff'
+    });
+
+    res.end(bytes);
+}
+
+function canAccess(document, session, characters) {
+    if (session.role === 'judge') return true;
+    if (session.role === 'faculty') return true;
+
+    if (session.role !== 'character') return false;
+
+    const character = characters[session.id];
+
+    if (!character || character.archived) {
+        return false;
+    }
+
+    if (document.caseId) {
+        const record = getCase(document.caseId);
+        if (!record || !['Active','Closed'].includes(record.status)) return false;
+        const members = readJSON(path.join(caseFolder(record.id),'participants.json'));
+        if (!Object.hasOwn(members,session.id)) return false;
+        if (document.released && (document.teamIds || []).includes(members[session.id].teamId)) return true;
+    } else if (document.category !== 'ID Badge' || document.everyone || document.characterIds.length!==1) return false;
+    return (
+        document.released === true &&
+        (
+            document.everyone === true ||
+            document.characterIds.includes(session.id)
+        )
+    );
+}
+
+function validId(id) {
+    return /^[0-9a-f-]{36}$/.test(id);
+}
+
+async function handleRegistry(req, res, url, helpers) {
+    if (!url.pathname.startsWith('/api/registry/')) {
+        return false;
+    }
+
+    const {
+        auth,
+        send,
+        body,
+        getCharacters
+    } = helpers;
+
+    const session = auth(req);
+
+    if (!session) {
+        send(res, 401, {
+            error: 'Not authenticated'
+        });
+        return true;
+    }
+
+    const isJudge = session.role === 'judge';
+    const isStaff = isJudge || session.role === 'faculty';
+
+    const route = url.pathname.slice(
+        '/api/registry/'.length
+    );
+
+    const method = req.method;
+    const scope = url.searchParams.get('caseId') || '';
+    const scoped = item => (item.caseId || '') === scope;
+
+    try {
+        if (method !== 'GET' && !isJudge) {
+            send(res, 403, {
+                error: 'Chief Justice access required'
+            });
+            return true;
+        }
+
+        if (scope && !getCase(scope)) throw new Error('Case not found');
+        // UPLOAD MASTER PDF
+
+        if (method === 'POST' && route === 'masters') {
+            const bytes = await readUpload(req);
+
+            const pdf = await PDFDocument.load(bytes);
+
+            const id = crypto.randomUUID();
+
+            const title = String(
+                url.searchParams.get('title') ||
+                'Master Case File'
+            ).trim().slice(0, 150);
+
+            fs.writeFileSync(
+                path.join(MASTERS, id + '.pdf'),
+                bytes,
+                { mode: 0o600 }
+            );
+
+            const master = {
+                id,
+                title,
+                caseId: scope || null,
+                pageCount: pdf.getPageCount(),
+                createdAt: new Date().toISOString()
+            };
+
+            const db = readRegistry();
+            db.masters[id] = master;
+            saveRegistry(db);
+
+            send(res, 201, { master });
+            return true;
+        }
+
+        // LIST MASTER FILES
+
+        if (method === 'GET' && route === 'masters') {
+            if (!isStaff) {
+                send(res, 403, {
+                    error: 'Restricted access'
+                });
+                return true;
+            }
+
+            send(res, 200, {
+                masters: Object.values(
+                    readRegistry().masters
+                ).filter(scoped)
+            });
+
+            return true;
+        }
+
+        // PREVIEW MASTER PDF
+
+        if (
+            method === 'GET' &&
+            route.startsWith('masters/')
+        ) {
+            if (!isStaff) {
+                send(res, 403, {
+                    error: 'Restricted access'
+                });
+                return true;
+            }
+
+            const id = route.split('/')[1];
+
+            if (
+                !validId(id) ||
+                !readRegistry().masters[id]
+            ) {
+                send(res, 404, {
+                    error: 'Master file not found'
+                });
+                return true;
+            }
+
+            const bytes = fs.readFileSync(
+                path.join(MASTERS, id + '.pdf')
+            );
+
+            sendPDF(res, bytes, 'master.pdf');
+            return true;
+        }
+
+// DELETE MASTER PDF
+
+if (
+    method === 'DELETE' &&
+    route.startsWith('masters/')
+) {
+    if (!isJudge) {
+        send(res, 403, {
+            error: 'Restricted access'
+        });
+        return true;
+    }
+
+    const id = route.split('/')[1];
+    const data = await body(req);
+    const db = readRegistry();
+
+    if (!validId(id) || !db.masters[id]) {
+        send(res, 404, {
+            error: 'Master file not found'
+        });
+        return true;
+    }
+
+    if (data.confirm !== id) {
+        send(res, 400, {
+            error: 'Deletion confirmation required'
+        });
+        return true;
+    }
+
+    const preservedDocuments = Object.values(
+        db.documents
+    ).filter(doc => doc.masterId === id).length;
+
+    const filePath = path.join(
+        MASTERS,
+        id + '.pdf'
+    );
+
+    delete db.masters[id];
+    saveRegistry(db);
+
+    if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+    }
+
+    send(res, 200, {
+        success: true,
+        preservedDocuments
+    });
+
+    return true;
+}
+
+        // CREATE DOCUMENT FROM SELECTED PAGES
+
+        if (
+            method === 'POST' &&
+            route === 'documents'
+        ) {
+            const data = await body(req);
+            const db = readRegistry();
+
+            const master = db.masters[data.masterId];
+
+            if (!master) {
+                throw new Error('Master file not found');
+            }
+
+            if (master.caseId && data.category === 'ID Badge') throw new Error('Use global badge library');
+            if (!master.caseId && data.category !== 'ID Badge') throw new Error('Select a case for court documents');
+            const title = String(
+                data.title || ''
+            ).trim().slice(0, 150);
+
+            if (!title) {
+                throw new Error('Enter a document title');
+            }
+
+            if (!CATEGORIES.includes(data.category)) {
+                throw new Error('Invalid category');
+            }
+
+            const pages = parsePages(
+                data.pages,
+                master.pageCount
+            );
+
+            const characters = getCharacters();
+
+            const characterIds = Array.isArray(
+                data.characterIds
+            )
+                ? [...new Set(data.characterIds)]
+                : [];
+
+            if (
+                characterIds.some(id => !characters[id])
+            ) {
+                throw new Error('Unknown character');
+            }
+
+            const members = master.caseId ? readJSON(path.join(caseFolder(master.caseId),'participants.json')) : {};
+            const teams = master.caseId ? readJSON(path.join(caseFolder(master.caseId),'teams.json')) : {};
+            const teamIds = Array.isArray(data.teamIds) ? [...new Set(data.teamIds)] : [];
+            if (teamIds.some(id=>!Object.hasOwn(teams,id)) || (master.caseId && characterIds.some(id=>!Object.hasOwn(members,id)))) throw new Error('Invalid case assignment');
+            if (!master.caseId && (characterIds.length !== 1 || data.everyone)) throw new Error('Select exactly one badge recipient');
+            const source = await PDFDocument.load(
+                fs.readFileSync(
+                    path.join(
+                        MASTERS,
+                        master.id + '.pdf'
+                    )
+                )
+            );
+
+            const output = await PDFDocument.create();
+
+            const selected = await output.copyPages(
+                source,
+                pages.map(n => n - 1)
+            );
+
+            for (const page of selected) {
+                output.addPage(page);
+            }
+
+            const id = crypto.randomUUID();
+
+            const bytes = await output.save();
+
+            fs.writeFileSync(
+                path.join(DOCUMENTS, id + '.pdf'),
+                bytes,
+                { mode: 0o600 }
+            );
+
+            const document = {
+                id,
+                title,
+                category: data.category,
+                caseId: master.caseId || null,
+                teamIds,
+                masterId: master.id,
+                pages,
+                characterIds,
+                everyone: data.everyone === true,
+                released: data.released === true,
+                createdAt: new Date().toISOString()
+            };
+
+            const latest = readRegistry();
+            latest.documents[id] = document;
+            saveRegistry(latest);
+
+            send(res, 201, { document });
+            return true;
+        }
+
+        // LIST AUTHORIZED DOCUMENTS
+
+        if (
+            method === 'GET' &&
+            route === 'documents'
+        ) {
+            const characters = getCharacters();
+
+            const documents = Object.values(
+                readRegistry().documents
+            ).filter(document =>
+                scoped(document) && canAccess(
+                    document,
+                    session,
+                    characters
+                )
+            );
+
+            const result = isStaff
+                ? documents
+                : documents.map(document => ({
+                    id: document.id,
+                    title: document.title,
+                    category: document.category,
+                    pageCount: document.pages.length, caseId: document.caseId || null
+                }));
+
+            send(res, 200, { documents: result });
+            return true;
+        }
+
+        // OPEN AUTHORIZED DOCUMENT
+
+        if (
+            method === 'GET' &&
+            route.startsWith('documents/')
+        ) {
+            const id = route.split('/')[1];
+
+            const document = validId(id)
+                ? readRegistry().documents[id]
+                : null;
+
+            if (
+                !document ||
+                !canAccess(
+                    document,
+                    session,
+                    getCharacters()
+                )
+            ) {
+                send(res, 404, {
+                    error: 'Document unavailable'
+                });
+                return true;
+            }
+
+            const bytes = fs.readFileSync(
+                path.join(DOCUMENTS, id + '.pdf')
+            );
+
+            sendPDF(res, bytes, 'court-document.pdf');
+            return true;
+        }
+
+        if (method === 'POST' && route === 'import') {
+            const data = await body(req);
+            if (!scope) throw new Error('Select destination case');
+            const db = readRegistry();
+            const source = db.documents[data.id];
+            if (!source || !source.caseId || source.caseId === scope || !getCase(source.caseId)) throw new Error('Invalid source');
+            const id = crypto.randomUUID();
+            fs.copyFileSync(path.join(DOCUMENTS,source.id+'.pdf'),path.join(DOCUMENTS,id+'.pdf'));
+            const document = {...source,id,caseId:scope,masterId:null,characterIds:[],teamIds:[],everyone:false,released:false,createdAt:new Date().toISOString()};
+            db.documents[id]=document; saveRegistry(db); send(res,201,{document}); return true;
+        }
+        // EDIT DOCUMENT ASSIGNMENTS
+
+        if (
+            method === 'PUT' &&
+            route.startsWith('documents/')
+        ) {
+            const id = route.split('/')[1];
+            const data = await body(req);
+            const db = readRegistry();
+            const document = db.documents[id];
+
+            if (!validId(id) || !document) {
+                throw new Error('Document not found');
+            }
+
+            if (typeof data.title === 'string') {
+                const title = data.title.trim().slice(0, 150);
+                if (!title) {
+                    throw new Error('Title required');
+                }
+                document.title = title;
+            }
+
+            if (data.category !== undefined && data.category !== document.category) throw new Error('Category cannot be changed');
+            if (data.category !== undefined) {
+                if (!CATEGORIES.includes(data.category)) {
+                    throw new Error('Invalid category');
+                }
+
+                document.category = data.category;
+            }
+
+            if (Array.isArray(data.characterIds)) {
+                const characters = getCharacters();
+
+                if (
+                    data.characterIds.some(
+                        id => !characters[id]
+                    )
+                ) {
+                    throw new Error('Unknown character');
+                }
+
+                document.characterIds = [
+                    ...new Set(data.characterIds)
+                ];
+            }
+
+            if (document.caseId) {
+                if (!getCase(document.caseId)) throw new Error('Case not found');
+                const members=readJSON(path.join(caseFolder(document.caseId),'participants.json'));
+                const teams=readJSON(path.join(caseFolder(document.caseId),'teams.json'));
+                if (Array.isArray(data.teamIds)) { if(data.teamIds.some(id=>!Object.hasOwn(teams,id))) throw new Error('Invalid team'); document.teamIds=[...new Set(data.teamIds)]; }
+                if (Array.isArray(data.characterIds) && document.characterIds.some(id=>!Object.hasOwn(members,id))) throw new Error('Invalid participant');
+            } else if (document.category === 'ID Badge' && (document.characterIds.length!==1 || data.everyone===true)) throw new Error('Select one badge recipient');
+            if (typeof data.everyone === 'boolean') {
+                document.everyone = data.everyone;
+            }
+
+            if (typeof data.released === 'boolean') {
+                document.released = data.released;
+            }
+
+            document.updatedAt = new Date().toISOString();
+
+            saveRegistry(db);
+
+            send(res, 200, { document });
+            return true;
+        }
+
+        // REMOVE DOCUMENT
+
+        if (
+            method === 'DELETE' &&
+            route.startsWith('documents/')
+        ) {
+            const id = route.split('/')[1];
+            const db = readRegistry();
+
+            if (!validId(id) || !db.documents[id]) {
+                throw new Error('Document not found');
+            }
+
+            const data = await body(req);
+
+            if (data.confirm !== id) {
+                throw new Error('Deletion not confirmed');
+            }
+
+            delete db.documents[id];
+            saveRegistry(db);
+
+            const file = path.join(
+                DOCUMENTS,
+                id + '.pdf'
+            );
+
+            if (fs.existsSync(file)) {
+                fs.unlinkSync(file);
+            }
+
+            send(res, 200, { ok: true });
+            return true;
+        }
+
+        send(res, 404, {
+            error: 'Registry route not found'
+        });
+
+        return true;
+
+    } catch (error) {
+        send(res, 400, {
+            error: error.message || 'Registry error'
+        });
+
+        return true;
+    }
+}
+
+function duplicateCaseDocuments(source,destination){
+ const db=readRegistry(),created=[];
+ try{for(const d of Object.values(db.documents).filter(d=>d.caseId===source)){const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.copyFileSync(path.join(DOCUMENTS,d.id+'.pdf'),file);created.push(file);db.documents[id]={...d,id,caseId:destination,masterId:null,released:false,createdAt:new Date().toISOString()};}saveRegistry(db);}catch(e){for(const f of created)fs.rmSync(f,{force:true});throw e;}
+}
+module.exports = {handleRegistry,duplicateCaseDocuments};

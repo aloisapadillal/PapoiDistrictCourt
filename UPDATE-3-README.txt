@@ -1,0 +1,5 @@
+PAPOI DISTRICT COURT — Update 3 local release candidate
+Apply over Part 4 or Part 5. Stop server first. Back up entire project before extracting. No private data included.
+New: Part 5 resolution and settings; replacement PNG seal; county snapshots; duplication of extracted PDFs and written records (locked, no notes or verdicts); faculty read-only case view; basic formatting toolbar; light mode; printable ID download; offline backup/restore utility.
+Backup: stop server, node backup.js save. List: node backup.js list. Restore: node backup.js restore BACKUP_NAME RESTORE (creates safety backup first). Keep backups private.
+Limitations: existing selective PDF import retained; master PDFs not duplicated; no county switcher or historical seal library; basic formatting not full WYSIWYG; no hosting or permanent QR yet; shared character login means shared notebook. Full runtime tests unavailable here because npm dependencies were not cached. Do not publish until role/access and browser tests pass. Resolution layout not visually verified against Word template.

@@ -1,0 +1,4 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),readline=require('node:readline');
+const dir=path.join(__dirname,'private'),file=path.join(dir,'admin.json');fs.mkdirSync(dir,{recursive:true});
+if(fs.existsSync(file)){console.error('Judge account already exists. This command will not overwrite it.');process.exit(1);}
+const rl=readline.createInterface({input:process.stdin,output:process.stdout});rl.question('Choose a long, unique Judge password (20+ characters): ',password=>{rl.close();if(password.length<20){console.error('Password too short.');process.exitCode=1;return;}const salt=crypto.randomBytes(16).toString('hex');fs.writeFileSync(file,JSON.stringify({salt,codeHash:crypto.scryptSync(password,salt,64).toString('hex')},null,2),{mode:0o600});console.log('Judge account created. Username: judge');});

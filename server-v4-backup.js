@@ -1,0 +1,155 @@
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'127.0.0.1',ROOT=__dirname,DIR=path.join(ROOT,'private');
+const DOCS=path.join(DIR,'documents.json'),CHAR=path.join(DIR,'characters.json'),ADMIN=path.join(DIR,'admin.json'),FACULTY=path.join(DIR,'faculty.json'),NOTES=path.join(DIR,'notes.json');
+fs.mkdirSync(DIR,{recursive:true});const sessions=new Map(),attempts=new Map(),TTL=30*60*1000,production=process.env.NODE_ENV==='production';
+function read(f,fallback={}){return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):fallback;}
+function write(f,data){const tmp=f+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';fs.writeFileSync(tmp,JSON.stringify(data,null,2),{mode:0o600});fs.renameSync(tmp,f);}
+function send(res,status,obj,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(obj));}
+function hash(code,salt){return crypto.scryptSync(code,salt,64).toString('hex');}
+function valid(code,rec){if(!rec)return false;try{return crypto.timingSafeEqual(Buffer.from(hash(code,rec.salt),'hex'),Buffer.from(rec.codeHash,'hex'));}catch{return false;}}
+function cookie(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('papoi_session='))?.slice(14);}
+function auth(req){const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()){sessions.delete(key);return null;}return s;}
+function setSession(res,principal){const token=crypto.randomBytes(32).toString('hex');sessions.set(crypto.createHash('sha256').update(token).digest('hex'),{...principal,expires:Date.now()+TTL});return {'Set-Cookie':`papoi_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`};}
+async function body(req){let data='',size=0;for await(const chunk of req){size+=chunk.length;if(size>12000000)throw Error('Too large');data+=chunk;}return JSON.parse(data||'{}');}
+function requireRole(req,res,role){const s=auth(req);if(!s||s.role!==role){send(res,403,{error:'Not authorized'});return null;}return s;}
+function requireViewer(req,res){const s=auth(req);if(!s||!['judge','faculty'].includes(s.role)){send(res,403,{error:'Not authorized'});return null;}return s;}
+function strip(r,id){return {characterId:id,name:r.name||'',age:r.age||null,dob:r.dob||'',address:r.address||'',role:r.role||'',background:r.background||'',objectives:r.objectives||[],privateInstructions:r.privateInstructions||'',evidence:r.evidence||[]};}
+function publicCharacter(r,id){return {...strip(r,id),archived:Boolean(r.archived)};}
+function noteList(id){return (read(NOTES)[id]||[]).filter(n=>!n.hidden);}
+const server=http.createServer(async(req,res)=>{
+ res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'");
+ const url=new URL(req.url,'http://localhost');
+ try{
+  if(!['GET','HEAD'].includes(req.method)){const origin=req.headers.origin;const expected=`http${production?'s':''}://${req.headers.host}`;if(origin&&origin!==expected)return send(res,403,{error:'Origin rejected'});if(!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,415,{error:'JSON required'});}
+  if(req.method==='POST'&&url.pathname==='/api/login'){
+   const key=req.socket.remoteAddress||'unknown',entry=attempts.get(key)||{n:0,until:0};if(entry.until>Date.now())return send(res,429,{error:'Too many attempts. Try again in 15 minutes.'});
+   const b=await body(req),isAdmin=b.accountType==='judge',isFaculty=b.accountType==='faculty',id=String(b.characterId||'').trim().toUpperCase(),code=String(b.accessCode||'');
+   if(!['judge','faculty','character'].includes(b.accountType))return send(res,400,{error:'Invalid account type'});
+   const rec=isAdmin?read(ADMIN,null):isFaculty?read(FACULTY,null):read(CHAR)[id];const ok=(!rec?.archived)&&valid(code,rec)&&(isAdmin?['judge','Chief Justice'].includes(String(b.username||'').trim()):isFaculty?b.username==='faculty':true);
+
+   if(!ok){entry.n++;if(entry.n>=5){entry.until=Date.now()+15*60*1000;entry.n=0;}attempts.set(key,entry);return send(res,401,{error:'Invalid credentials'});}
+   attempts.delete(key);return send(res,200,{ok:true,accountType:isAdmin?'judge':isFaculty?'faculty':'character'},setSession(res,isAdmin?{role:'judge'}:isFaculty?{role:'faculty'}:{role:'character',id}));
+  }
+  if(req.method==='GET'&&url.pathname==='/api/me'){
+   const s=auth(req);if(!s)return send(res,401,{error:'Not authenticated'});
+   if(s.role==='judge')return send(res,200,{accountType:'judge'});
+   if(s.role==='faculty')return send(res,200,{accountType:'faculty'});
+   const r=read(CHAR)[s.id];if(!r||r.archived)return send(res,401,{error:'Character unavailable'});
+   return send(res,200,{accountType:'character',...strip(r,s.id)});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/logout'){
+   const token=cookie(req);if(token)sessions.delete(crypto.createHash('sha256').update(token).digest('hex'));
+   return send(res,200,{ok:true},{'Set-Cookie':`papoi_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${production?'; Secure':''}`});
+  }
+  if(req.method==='GET'&&url.pathname==='/api/notes'){
+   const s=auth(req);if(!s)return send(res,401,{error:'Not authenticated'});
+   const id=['judge','faculty'].includes(s.role)?String(url.searchParams.get('characterId')||'').toUpperCase():s.id;
+
+   if(!/^[A-Z]{3}-\d{3}$/.test(id)||!read(CHAR)[id])return send(res,404,{error:'Character not found'});
+   return send(res,200,{notes:noteList(id)});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/notes'){
+   const s=requireRole(req,res,'character');if(!s)return;
+   const b=await body(req),author=String(b.author||'').trim(),content=String(b.content||'').trim();
+   if(!author||author.length>40||!content||content.length>2000)return send(res,400,{error:'Use a name (up to 40 characters) and a note (up to 2000 characters).'});
+   const db=read(NOTES),arr=db[s.id]||[];if(arr.length>=200)return send(res,400,{error:'Notebook is full. Ask the judge to archive notes.'});
+   const note={id:crypto.randomUUID(),author,content,createdAt:new Date().toISOString(),hidden:false};arr.push(note);db[s.id]=arr;write(NOTES,db);return send(res,201,{note});
+  }
+  if(req.method==='GET'&&url.pathname==='/api/admin/characters'){
+   if(!requireViewer(req,res))return;
+
+   const db=read(CHAR);return send(res,200,{characters:Object.entries(db).map(([id,r])=>({characterId:id,name:r.name||'',role:r.role||'',archived:Boolean(r.archived)}))});
+  }
+  if(req.method==='GET'&&url.pathname.startsWith('/api/admin/characters/')){
+   if(!requireViewer(req,res))return;
+
+   const id=decodeURIComponent(url.pathname.split('/').pop()).toUpperCase(),r=read(CHAR)[id];if(!r)return send(res,404,{error:'Character not found'});return send(res,200,{...publicCharacter(r,id),...(auth(req).role==='judge'?{accessCode:r.accessCode||null}:{} )});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/admin/characters'){
+   if(!requireRole(req,res,'judge'))return;
+   const b=await body(req),role=String(b.role||'').trim(),name=String(b.name||'').trim(),age=Number(b.age),caseDate=String(b.caseDate||new Date().toISOString().slice(0,10));
+   if(!role||role.length>120||name.length>120||!Number.isInteger(age)||age<1||age>110||!/^\d{4}-\d{2}-\d{2}$/.test(caseDate)||!Number.isFinite(Date.parse(caseDate)))return send(res,400,{error:'Enter a role, name, valid age and case date'});
+   const db=read(CHAR),prefix=(String(b.prefix||'WIT').trim().toUpperCase());
+   if(!/^[A-Z]{3}$/.test(prefix))return send(res,400,{error:'ID prefix must be three letters'});
+   let i=1,id;do{id=prefix+'-'+String(i++).padStart(3,'0');}while(db[id]&&i<1001);
+   if(db[id])return send(res,409,{error:'No more IDs for this prefix'});
+   const date=new Date(caseDate+'T12:00:00Z');if(Number.isNaN(date.getTime()))return send(res,400,{error:'Invalid case date'});
+   const month=crypto.randomInt(1,13),day=crypto.randomInt(1,29);
+   const year=date.getUTCFullYear()-age-((month>date.getUTCMonth()+1||(month===date.getUTCMonth()+1&&day>date.getUTCDate()))?1:0);
+   const dob=`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+   const streets=['Cedar Lane','Maple Street','Oak Avenue','Willow Drive','Pine Road','Garden Way'];
+   const address=String(b.address||'').trim().slice(0,180)||`${crypto.randomInt(10,999)} ${streets[crypto.randomInt(streets.length)]}, Papoi District`;
+   let code;const used=new Set(Object.values(db).map(r=>r.accessCode).filter(Boolean));do{code='ST'+String(crypto.randomInt(0,100000)).padStart(5,'0');}while(used.has(code));const salt=crypto.randomBytes(16).toString('hex');
+   db[id]={role,name,age,dob,address,background:'',privateInstructions:'',objectives:[],evidence:[],archived:false,accessCode:code,salt,codeHash:hash(code,salt)};
+   write(CHAR,db);return send(res,201,{characterId:id,accessCode:code,name,role,dob,address});
+  }
+  if(req.method==='PUT'&&url.pathname.startsWith('/api/admin/characters/')){
+   if(!requireRole(req,res,'judge'))return;
+   const id=decodeURIComponent(url.pathname.split('/').pop()).toUpperCase(),db=read(CHAR);if(!db[id])return send(res,404,{error:'Character not found'});
+   const b=await body(req);if(typeof b.role!=='string'||b.role.length>120||typeof b.background!=='string'||b.background.length>6000||typeof b.privateInstructions!=='string'||b.privateInstructions.length>6000||!Array.isArray(b.objectives)||b.objectives.length>30||b.objectives.some(x=>typeof x!=='string'||x.length>400)||!Array.isArray(b.evidence)||b.evidence.length>50||b.evidence.some(e=>typeof e.id!=='string'||typeof e.title!=='string'||typeof e.description!=='string'||e.id.length>50||e.title.length>200||e.description.length>1000))return send(res,400,{error:'Invalid character fields'});
+   db[id]={...db[id],name:String(b.name??db[id].name??'').slice(0,120),dob:String(b.dob??db[id].dob??'').slice(0,20),address:String(b.address??db[id].address??'').slice(0,180),role:b.role,background:b.background,privateInstructions:b.privateInstructions,objectives:b.objectives,evidence:b.evidence.map(e=>({id:e.id,title:e.title,description:e.description}))};write(CHAR,db);return send(res,200,{ok:true});
+  }
+  if(req.method==='POST'&&/^\/api\/admin\/characters\/[A-Z]{3}-\d{3}\/credentials$/.test(url.pathname)){
+   if(!requireRole(req,res,'judge'))return;
+   const id=url.pathname.split('/')[4],db=read(CHAR),r=db[id];if(!r)return send(res,404,{error:'Character not found'});
+   if(r.accessCode)return send(res,200,{characterId:id,accessCode:r.accessCode});
+   const used=new Set(Object.values(db).map(x=>x.accessCode).filter(Boolean));let code;
+   do{code='ST'+String(crypto.randomInt(0,100000)).padStart(5,'0');}while(used.has(code));
+   const salt=crypto.randomBytes(16).toString('hex');r.accessCode=code;r.salt=salt;r.codeHash=hash(code,salt);write(CHAR,db);
+   return send(res,200,{characterId:id,accessCode:code,replacedOldCode:true});
+  }
+  if(req.method==='POST'&&/^\/api\/admin\/characters\/[A-Z]{3}-\d{3}\/archive$/.test(url.pathname)){
+   if(!requireRole(req,res,'judge'))return;
+   const id=url.pathname.split('/')[4],db=read(CHAR);if(!db[id])return send(res,404,{error:'Character not found'});
+   const b=await body(req);if(typeof b.archived!=='boolean')return send(res,400,{error:'archived must be boolean'});
+   db[id].archived=b.archived;write(CHAR,db);return send(res,200,{ok:true,archived:b.archived});
+  }
+  if(req.method==='DELETE'&&/^\/api\/admin\/characters\/[A-Z]{3}-\d{3}$/.test(url.pathname)){
+   if(!requireRole(req,res,'judge'))return;
+   const id=url.pathname.split('/')[4],db=read(CHAR);if(!db[id])return send(res,404,{error:'Character not found'});
+   const b=await body(req);if(b.confirm!==id)return send(res,400,{error:'Type the exact character ID to confirm deletion'});
+   delete db[id];write(CHAR,db);const notes=read(NOTES);delete notes[id];write(NOTES,notes);
+   return send(res,200,{ok:true});
+  }
+  if(req.method==='GET'&&url.pathname==='/api/documents'){
+   const session=auth(req);if(!session)return send(res,401,{error:'Not authenticated'});
+   const db=read(DOCS);const docs=Object.values(db).filter(d=>session.role==='judge'||(session.role==='faculty')||(!d.official&&d.characterId===session.id));
+   return send(res,200,{documents:docs});
+  }
+  if(req.method==='PUT'&&/^\/api\/documents\/[0-9a-f-]{36}$/.test(url.pathname)){
+   if(!requireRole(req,res,'judge'))return;
+   const id=url.pathname.split('/').pop(),db=read(DOCS),old=db[id];if(!old)return send(res,404,{error:'Document not found'});
+   const b=await body(req);if(!Array.isArray(b.pages)||b.pages.length<1||b.pages.length>15)return send(res,400,{error:'Invalid pages'});
+   if(!b.pages.every(p=>typeof p.template==='string'&&['Case File','Police File','Evidence 1','Evidence 2','Evidence 3','Claims','Statements','Judicial Authorization','File Sign Out','Restricted Access'].includes(p.template)&&p.fields&&typeof p.fields==='object'&&Object.values(p.fields).every(v=>typeof v==='string'&&v.length<=7000)&&(!p.photos||Array.isArray(p.photos)&&p.photos.length<=4&&p.photos.every(x=>typeof x==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(x)&&x.length<2500000))))return send(res,400,{error:'Invalid document page data'});
+   db[id]={...old,pages:b.pages,title:String(b.title||old.title).slice(0,140),updatedAt:new Date().toISOString()};write(DOCS,db);return send(res,200,{document:db[id]});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/documents'){
+   const session=auth(req);if(!session)return send(res,401,{error:'Not authenticated'});
+   const b=await body(req),template=String(b.template||''),title=String(b.title||'').trim(),content=String(b.content||''),characterId=String(b.characterId||'').toUpperCase();
+   const templates=['Case File','Police File','Evidence 1','Evidence 2','Evidence 3','Claims','Statements','Judicial Authorization','File Sign Out','Restricted Access'];
+   if(!templates.includes(template)||!title||title.length>140||content.length>7000||!read(CHAR)[characterId])return send(res,400,{error:'Invalid document fields'});
+   if(session.role==='faculty')return send(res,403,{error:'Faculty is read-only'});
+   if(session.role==='character'&&(characterId!==session.id||!['Claims','Statements'].includes(template)||b.official))return send(res,403,{error:'Template not authorized for this character'});
+   const pages=Array.isArray(b.pages)?b.pages:null;if(pages&&(session.role!=='judge'||pages.length<1||pages.length>15||!pages.every(p=>templates.includes(p.template)&&p.fields&&typeof p.fields==='object'&&Object.values(p.fields).every(v=>typeof v==='string'&&v.length<=7000)&&(!p.photos||Array.isArray(p.photos)&&p.photos.length<=4&&p.photos.every(x=>typeof x==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(x)&&x.length<2500000)))))return send(res,400,{error:'Invalid document pages'});const db=read(DOCS),id=crypto.randomUUID();db[id]={id,template,title,content,characterId,official:session.role==='judge'&&Boolean(b.official),createdAt:new Date().toISOString(),...(pages?{pages}:{})};write(DOCS,db);
+   return send(res,201,{document:db[id]});
+  }
+  if(req.method==='DELETE'&&url.pathname.startsWith('/api/documents/')){
+   if(!requireRole(req,res,'judge'))return;
+   const id=url.pathname.split('/').pop(),db=read(DOCS);if(!db[id])return send(res,404,{error:'Document not found'});
+   delete db[id];write(DOCS,db);return send(res,200,{ok:true});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/admin/notes/hide'){
+   if(!requireRole(req,res,'judge'))return;
+   const b=await body(req),id=String(b.characterId||'').toUpperCase(),db=read(NOTES),n=(db[id]||[]).find(n=>n.id===b.noteId);if(!n)return send(res,404,{error:'Note not found'});n.hidden=Boolean(b.hidden);write(NOTES,db);return send(res,200,{ok:true});
+  }
+  if(req.method==='GET'&&url.pathname.startsWith('/templates/')){
+   const name=decodeURIComponent(url.pathname.slice(11));if(!/^[A-Za-z0-9 _-]+\.png$/.test(name))return send(res,404,{error:'Not found'});
+   const file=path.join(ROOT,'public','templates',name);if(!fs.existsSync(file))return send(res,404,{error:'Not found'});
+   res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=3600'});return fs.createReadStream(file).pipe(res);
+  }
+  if(req.method==='GET'&&['/','/app.js','/style.css','/document-studio.js','/court-seal.png','/portal-qr.png'].includes(url.pathname)){
+   const name=url.pathname==='/'?'index.html':url.pathname.slice(1),type=name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':'text/html';res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(path.join(ROOT,'public',name)).pipe(res);
+  }
+  return send(res,404,{error:'Not found'});
+ }catch(e){console.error('Request error:',e.message);return send(res,400,{error:'Invalid request'});}
+});server.listen(PORT,HOST,()=>console.log(`Papoi portal: http://${HOST}:${PORT}`));

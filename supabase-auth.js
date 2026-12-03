@@ -1,54 +1,6 @@
 'use strict';
-/**
- * Server-only Supabase Auth verification.
- * Uses the Auth API to verify access tokens and PostgREST + RLS to read
- * only the authenticated user's authorized role.
- */
-const URL_BASE = process.env.SUPABASE_URL || '';
-const PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
-const validRole = new Set(['judge', 'faculty', 'character']);
-
-async function verifySupabaseRequest(req) {
-  const header = String(req.headers.authorization || '');
-  if (!header.startsWith('Bearer ')) return { present: false, principal: null };
-  const token = header.slice(7).trim();
-  if (!URL_BASE || !PUBLIC_KEY || !token || token.length > 8192) {
-    return { present: true, principal: null };
-  }
-  try {
-    const base = new URL(URL_BASE);
-    if (base.protocol !== 'https:') return { present: true, principal: null };
-    const userResponse = await fetch(new URL('/auth/v1/user', base), {
-      headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!userResponse.ok) return { present: true, principal: null };
-    const user = await userResponse.json();
-    if (!user || typeof user.id !== 'string') return { present: true, principal: null };
-
-    const profileUrl = new URL('/rest/v1/papoi_profiles', base);
-    profileUrl.searchParams.set('id', 'eq.' + user.id);
-    profileUrl.searchParams.set('select', 'id,role,character_id');
-    const profileResponse = await fetch(profileUrl, {
-      headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!profileResponse.ok) return { present: true, principal: null };
-    const profiles = await profileResponse.json();
-    const profile = Array.isArray(profiles) ? profiles.find(p => p.id === user.id) : null;
-    if (!profile || !validRole.has(profile.role)) return { present: true, principal: null };
-    if (profile.role === 'character' && !/^[A-Z]{3}-\d{3}$/.test(profile.character_id || '')) {
-      return { present: true, principal: null };
-    }
-    return {
-      present: true,
-      principal: profile.role === 'character'
-        ? { role: 'character', id: profile.character_id }
-        : { role: profile.role }
-    };
-  } catch {
-    return { present: true, principal: null };
-  }
-}
-
-module.exports = { verifySupabaseRequest };
+const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
+async function call(path,token,body){if(!base||!key||new URL(base).protocol!=='https:')throw Error('Supabase not configured');const r=await fetch(new URL(path,base),{method:body?'POST':'GET',headers:{apikey:key,Authorization:'Bearer '+(token||key),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Authentication failed');return r.json();}
+async function principal(token){const u=await call('/auth/v1/user',token);const rows=await call('/rest/v1/papoi_profiles?select=id,role,character_id&id=eq.'+encodeURIComponent(u.id),token);const p=rows.find(x=>x.id===u.id);if(!p||!['judge','faculty','character'].includes(p.role))throw Error('No assigned role');if(p.role==='character'&&!/^[A-Z]{3}-\d{3}$/.test(p.character_id||''))throw Error('Invalid character');return {role:p.role,...(p.role==='character'?{id:p.character_id}:{})};}
+async function login(email,password){const t=await call('/auth/v1/token?grant_type=password',null,{email,password});return {...await principal(t.access_token),supabaseToken:t.access_token};}
+module.exports={login,principal};

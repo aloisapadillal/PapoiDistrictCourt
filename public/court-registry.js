@@ -76,7 +76,6 @@
     const casePage = addPage('Cases');
     const overview = addPage('Overview');
     const characters = addPage('Characters');
-    const creation = addPage('Create Character');
     const evidence = addPage('ID Badges');
     const credentials = addPage('Credentials');
     const courtSettings=addPage('Court Settings');
@@ -394,7 +393,7 @@ card.append(
         
         if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
         if (name === 'Cases') await renderCases();
-        if (name === 'Characters') { profile.hidden = true; roster.hidden = false; await renderRoster(); }
+        if (name === 'Characters') { creation.hidden = true; profile.hidden = true; roster.hidden = false; await renderRoster(); }
         if (name === 'Credentials') await renderCredentials();
         if (name === 'ID Badges') await renderEvidence();
     }
@@ -433,7 +432,9 @@ card.append(
 
     overview.append(cards);
 
-    creation.append(createPanel);
+    const creation = element('section');
+    creation.hidden = true;
+    creation.append(button('← Back to characters', async () => navigate('Characters')), createPanel);
 
     // Retain the old document form for compatibility,
     // but remove it from the visible dashboard.
@@ -443,7 +444,7 @@ card.append(
     const profile = element('section', '', 'registry-profile');
     profile.hidden = true;
 
-    characters.append(roster, profile);
+    characters.append(roster, creation, profile);
 
     const profileHeading = element('h2');
     const profileSummary = element('p', '', 'muted');
@@ -548,7 +549,7 @@ card.append(
 
         roster.replaceChildren(
             element('h2', 'Character Registry'),
-            button('＋ Create character', () => navigate('Create Character'))
+            button('＋ Create character', () => { roster.hidden = true; profile.hidden = true; creation.hidden = false; })
         );
 
         const search = element('input');

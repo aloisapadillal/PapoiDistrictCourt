@@ -6,15 +6,16 @@ const { handleCases } = require('./cases');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||(process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1'),ROOT=__dirname,DIR=path.join(ROOT,'private');
 const DOCS=path.join(DIR,'documents.json'),CHAR=path.join(DIR,'characters.json'),ADMIN=path.join(DIR,'admin.json'),FACULTY=path.join(DIR,'faculty.json'),NOTES=path.join(DIR,'notes.json');
-fs.mkdirSync(DIR,{recursive:true});const sessions=new Map(),attempts=new Map(),TTL=30*60*1000,production=process.env.NODE_ENV==='production';
+fs.mkdirSync(DIR,{recursive:true});const SESSION_FILE=path.join(DIR,'sessions.json'),attempts=new Map(),production=process.env.NODE_ENV==='production';
 function read(f,fallback={}){return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):fallback;}
 function write(f,data){const tmp=f+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';fs.writeFileSync(tmp,JSON.stringify(data,null,2),{mode:0o600});fs.renameSync(tmp,f);}
 function send(res,status,obj,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(obj));}
 function hash(code,salt){return crypto.scryptSync(code,salt,64).toString('hex');}
 function valid(code,rec){if(!rec)return false;try{return crypto.timingSafeEqual(Buffer.from(hash(code,rec.salt),'hex'),Buffer.from(rec.codeHash,'hex'));}catch{return false;}}
 function cookie(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('papoi_session='))?.slice(14);}
+const sessions={get(key){return read(SESSION_FILE)[key];},set(key,value){const db=read(SESSION_FILE);for(const k of Object.keys(db))if(db[k].expires<=Date.now())delete db[k];db[key]=value;write(SESSION_FILE,db);},delete(key){const db=read(SESSION_FILE);if(Object.hasOwn(db,key)){delete db[key];write(SESSION_FILE,db);}},[Symbol.iterator](){return Object.entries(read(SESSION_FILE))[Symbol.iterator]();}};
 function auth(req){if(req.authRejected)return null;if(req.verifiedPrincipal)return req.verifiedPrincipal;const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()){sessions.delete(key);return null;}return s;}
-function setSession(res,principal){const token=crypto.randomBytes(32).toString('hex');sessions.set(crypto.createHash('sha256').update(token).digest('hex'),{...principal,expires:Date.now()+TTL});return {'Set-Cookie':`papoi_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`};}
+function setSession(res,principal){const seconds=principal.role==='character'?14400:43200;const token=crypto.randomBytes(32).toString('hex');sessions.set(crypto.createHash('sha256').update(token).digest('hex'),{...principal,expires:Date.now()+seconds*1000});return {'Set-Cookie':`papoi_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${production?'; Secure':''}`};}
 async function body(req){let data='',size=0;for await(const chunk of req){size+=chunk.length;if(size>12000000)throw Error('Too large');data+=chunk;}return JSON.parse(data||'{}');}
 function requireRole(req,res,role){const s=auth(req);if(!s||s.role!==role){send(res,403,{error:'Not authorized'});return null;}return s;}
 function requireViewer(req,res){const s=auth(req);if(!s||!['judge','faculty'].includes(s.role)){send(res,403,{error:'Not authorized'});return null;}return s;}
@@ -29,8 +30,19 @@ res.setHeader(
 );
  const url=new URL(req.url,'http://localhost');
  try{
-  const existing=auth(req);
-  if(existing?.supabaseToken){try{req.verifiedPrincipal={...await sb.principal(existing.supabaseToken),supabaseToken:existing.supabaseToken};}catch{req.authRejected=true;}}
+  const existing=url.pathname.startsWith('/api/')?auth(req):null;
+  if(existing?.supabaseToken){try{
+   let token=existing.supabaseToken,refresh=existing.supabaseRefresh;
+   const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
+   if(claims.exp*1000<Date.now()+60000&&refresh){
+    const response=await fetch(new URL('/auth/v1/token?grant_type=refresh_token',process.env.SUPABASE_URL),{method:'POST',headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:refresh}),signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error('Session refresh failed');
+    const next=await response.json();token=next.access_token;refresh=next.refresh_token;
+    const verified=await sb.principal(token);
+    sessions.set(crypto.createHash('sha256').update(cookie(req)).digest('hex'),{...verified,supabaseToken:token,supabaseRefresh:refresh,expires:existing.expires});
+    req.verifiedPrincipal={...verified,supabaseToken:token};
+   }else req.verifiedPrincipal={...await sb.principal(token),supabaseToken:token};
+  }catch{req.authRejected=true;}}
   if(!['GET','HEAD'].includes(req.method)){const origin=req.headers.origin;const expected=`http${production?'s':''}://${req.headers.host}`;if(origin&&origin!==expected)return send(res,403,{error:'Origin rejected'});if (
     !String(req.headers['content-type'] || '').startsWith('application/json') &&
     !(

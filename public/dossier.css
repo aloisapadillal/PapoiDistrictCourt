@@ -409,3 +409,12 @@ html[data-palette="74"]{--brand-teal:#142C3B;--brand-sage:#315D6C;--ui-action:#1
 html[data-palette] body :is(.registry-nav button.active,.dossier-tabs button.active,.tab.active){background:var(--ui-action);color:var(--ui-action-text)}
 html[data-palette] body :is(.registry-page button,.dossier-panel button):hover{border-color:var(--brand-sage)}
 .palette-dialog{width:min(780px,90vw);max-height:85vh;overflow:auto}.palette-grid,.briefing-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}.palette-grid button,.briefing-folders button{min-width:0;white-space:normal;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}.palette-grid button[aria-pressed=true]{outline:2px solid var(--brand-gold)}.palette-swatches{display:flex;width:100%;height:28px;overflow:hidden;border-radius:5px}.palette-swatches span{flex:1}.briefing-folders svg{width:100%;max-width:105px;height:auto}.folder-front{fill:var(--folder-0,#BC984E)}.folder-color-1 .folder-front{fill:var(--folder-1,#879681)}.folder-color-2 .folder-front{fill:var(--folder-2,#23645C)}.folder-color-3 .folder-front{fill:var(--folder-3,#C3C6BF)}.briefing-folders small{display:block}.palette-dialog h3{margin-top:20px}.palette-dialog button{white-space:normal}
+
+/* Apply selected palette to the character portal, not only registry controls. */
+@media screen {
+html[data-palette]:not([data-palette="0"])[data-theme="dark"]{--ui-bg:color-mix(in srgb,var(--folder-0) 32%,#141414);--panel:color-mix(in srgb,var(--folder-0) 42%,#222222);--ui-field:color-mix(in srgb,var(--folder-0) 24%,#141414);--ui-heading:color-mix(in srgb,var(--folder-2) 55%,white);--ui-link:var(--ui-heading);--brand-gold:var(--ui-heading)}
+html[data-palette]:not([data-palette="0"])[data-theme="light"]{--ui-bg:color-mix(in srgb,var(--folder-3) 20%,white);--panel:color-mix(in srgb,var(--folder-1) 12%,white);--ui-field:#fff;--ui-heading:color-mix(in srgb,var(--folder-0) 65%,#111);--ui-link:var(--ui-heading);--brand-gold:var(--ui-heading)}
+html[data-palette] body :is(#dashboard,.case-tile,.virtual-id,.dossier-card,.dossier-dialog){background:var(--panel);color:var(--ui-text);border-color:var(--border)}
+html[data-palette] body :is(.dossier-tabs,.dossier-panel){background:var(--ui-bg);color:var(--ui-text)}
+html[data-palette] body :is(.id-role,.dossier-tabs button.active){background:var(--ui-action);color:var(--ui-action-text)}
+}

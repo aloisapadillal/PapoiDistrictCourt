@@ -420,3 +420,11 @@ html[data-palette] body :is(.id-role,.dossier-tabs button.active){background:var
 html[data-palette] body :is(.dossier-card button,.dossier-panel button,.case-tile button):not(.danger):not(:disabled){border-color:var(--brand-sage)}
 html[data-palette] body :is(.dossier-card button,.dossier-panel button,.case-tile button):not(.danger):not(:disabled):hover{background:var(--ui-action);color:var(--ui-action-text)}
 }
+
+/* Explicit neutral canvas, independent of palette and cached legacy rules. */
+@media screen {
+html[data-theme="dark"][data-palette]{--ui-bg:#252421!important;--panel:#33312E!important;--ui-field:#292925!important;--court-black:#252421!important;--court-panel:#33312E!important;background:#252421!important}
+html[data-theme="light"][data-palette]{--ui-bg:#ECE6D9!important;--panel:#F8F5ED!important;--ui-field:#FFFDF7!important;--court-black:#ECE6D9!important;--court-panel:#F8F5ED!important;background:#ECE6D9!important}
+html[data-theme][data-palette] body,html[data-theme][data-palette] body :is(main,main>header,#dashboard,.registry-page,.registry-workspace,.dossier-panel,.dossier-tabs){background:var(--ui-bg)!important}
+html[data-theme][data-palette] body :is(.case-tile,.dossier-card,.virtual-id,.registry-record,.detail,.panel,dialog){background:var(--panel)!important}
+}

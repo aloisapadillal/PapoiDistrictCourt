@@ -428,3 +428,13 @@ html[data-theme="light"][data-palette]{--ui-bg:#ECE6D9!important;--panel:#F8F5ED
 html[data-theme][data-palette] body,html[data-theme][data-palette] body :is(main,main>header,#dashboard,.registry-page,.registry-workspace,.dossier-panel,.dossier-tabs){background:var(--ui-bg)!important}
 html[data-theme][data-palette] body :is(.case-tile,.dossier-card,.virtual-id,.registry-record,.detail,.panel,dialog){background:var(--panel)!important}
 }
+
+/* Keep the administrative masthead on the same neutral canvas as its workspace. */
+@media screen {
+html[data-theme] body #admin,html[data-theme] body #admin > .top,html[data-theme] body #admin > .registry-nav{background:var(--ui-bg)!important;color:var(--ui-text)!important;box-shadow:none!important}
+html[data-theme] body #admin > .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin:24px 0 12px;padding:0;}
+html[data-theme] body #admin > .top > div:first-child{flex:1 1 320px;min-width:0}
+html[data-theme] body #admin > .top p{margin:8px 0;color:var(--ui-muted)}
+html[data-theme] body #admin > .registry-nav{margin:0 0 16px;padding:12px 0;border-bottom:1px solid var(--border)}
+html[data-theme] body #admin .registry-page > .case-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+}

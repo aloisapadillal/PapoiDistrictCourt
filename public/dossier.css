@@ -418,3 +418,10 @@ html[data-palette] body :is(#dashboard,.case-tile,.virtual-id,.dossier-card,.dos
 html[data-palette] body :is(.dossier-tabs,.dossier-panel){background:var(--ui-bg);color:var(--ui-text)}
 html[data-palette] body :is(.id-role,.dossier-tabs button.active){background:var(--ui-action);color:var(--ui-action-text)}
 }
+
+@media screen {
+html[data-theme="dark"][data-palette]:not([data-palette="0"]){--ui-bg:color-mix(in srgb,var(--folder-0) 58%,#101014);--panel:color-mix(in srgb,var(--folder-0) 65%,#202024);--ui-field:color-mix(in srgb,var(--folder-0) 40%,#141418);--ui-secondary:color-mix(in srgb,var(--folder-1) 42%,#25252a);--ui-active:color-mix(in srgb,var(--folder-1) 65%,#25252a);--ui-heading:color-mix(in srgb,var(--folder-2) 65%,white);--ui-text:#fafafa;--ui-muted:#e0e0e0;--ui-action:color-mix(in srgb,var(--folder-1) 65%,#151515);--ui-action-text:white;--border:color-mix(in srgb,var(--folder-2) 60%,#333);}
+html[data-theme="dark"][data-palette]:not([data-palette="0"]) body :is(main,header,#dashboard,.dossier-panel,.dossier-tabs,.registry-page,.registry-workspace){background-color:var(--ui-bg);color:var(--ui-text)}
+html[data-theme="dark"][data-palette]:not([data-palette="0"]) body :is(.case-tile,.dossier-card,.virtual-id,.registry-record,.detail,dialog){background-color:var(--panel);color:var(--ui-text);border-color:var(--border)}
+html[data-theme="dark"][data-palette]:not([data-palette="0"]) body :is(h1,h2,h3,.case-kicker,.id-heading){color:var(--ui-heading)}
+}

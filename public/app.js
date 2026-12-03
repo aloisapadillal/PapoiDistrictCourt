@@ -4,7 +4,7 @@ function list(node,items){node.replaceChildren();for(const item of items){const 
 function tab(name){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.detail[id]').forEach(el=>el.hidden=el.id!==name);}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
 
-function loginFields(){const judge=$('accountType').value==='judge';$('characterFields').hidden=judge;$('id').required=!judge;const staff=$('accountType').value==='supabase';$('characterFields').querySelector('label').textContent=staff?'Email':'Character ID No.';$('id').type=staff?'email':'text';$('id').maxLength=staff?254:40;$('id').placeholder=staff?'Email address':'Enter identification number';$('codeLabel').textContent=judge||staff?'Password':'Access Code';$('code').autocomplete='current-password';$('code').value='';}
+function loginFields(){const judge=['judge','supabase'].includes($('accountType').value);$('characterFields').hidden=judge;$('id').required=!judge;const staff=false;if(judge)$('id').value='';$('characterFields').querySelector('label').textContent=staff?'Email':'Character ID No.';$('id').type=staff?'email':'text';$('id').maxLength=staff?254:40;$('id').placeholder=staff?'Email address':'Enter identification number';$('codeLabel').textContent=judge||staff?'Password':'Access Code';$('code').autocomplete='current-password';$('code').value='';}
 $('accountType').addEventListener('change',loginFields);loginFields();
 $('securityOpen').addEventListener('click',()=>{$('securityForm').reset();$('securityMessage').textContent='';$('securityDialog').showModal();});
 $('securityClose').addEventListener('click',()=>{$('securityDialog').close();});

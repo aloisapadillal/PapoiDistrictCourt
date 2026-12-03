@@ -21,7 +21,8 @@ function requireViewer(req,res){const s=auth(req);if(!s||!['judge','faculty'].in
 function strip(r,id){return {characterId:id,name:r.name||'',age:r.age||null,photo:r.photo||'',dob:r.dob||'',address:r.address||'',role:r.role||'',background:r.background||'',objectives:r.objectives||[],privateInstructions:r.privateInstructions||'',evidence:r.evidence||[]};}
 function publicCharacter(r,id){return {...strip(r,id),archived:Boolean(r.archived)};}
 function noteList(id){return (read(NOTES)[id]||[]).filter(n=>!n.hidden);}
-const server=http.createServer(async(req,res)=>{
+const storage=require('./persistent-storage');
+const server=http.createServer(storage.wrap(async(req,res)=>{
 res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
@@ -238,4 +239,4 @@ if (
 }
   return send(res,404,{error:'Not found'});
  }catch(e){console.error('Request error:',e.message);return send(res,400,{error:'Invalid request'});}
-});server.listen(PORT,HOST,()=>console.log(`Papoi portal: http://${HOST}:${PORT}`));
+}));storage.init().then(()=>server.listen(PORT,HOST,()=>console.log(`Papoi portal: http://${HOST}:${PORT}`))).catch(e=>{console.error('Startup storage failure:',e.message);process.exit(1);});

@@ -490,3 +490,6 @@ html[data-palette="99"]{--brand-teal:#303F4B;--brand-sage:#B8754B;--ui-action:#3
 .palette-99 .swatch-2{background:#7D9D9B}
 
 @media screen{html[data-theme=light]{--brand-ivory:#F5F0E5;--panel:#FCF9F2}html[data-theme][data-palette]{--folder-3:var(--folder-0)}}
+
+/* Light mode: near-white warm cream canvas, independent of accent palette. */
+@media screen{html[data-theme="light"],html[data-theme="light"][data-palette]{--brand-ivory:#FBF8F0;--ui-bg:#FBF8F0!important;--court-black:#FBF8F0!important;background:#FBF8F0!important}html[data-theme="light"] body,html[data-theme="light"] body main{background:#FBF8F0!important}}

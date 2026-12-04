@@ -222,6 +222,9 @@ if (
     [
         '/',
         '/app.js',
+        '/manifest.webmanifest',
+        '/sw.js',
+        '/pwa.js',
         '/dossier-ui.js',
         '/dossier.css',
         '/style.css',
@@ -238,7 +241,7 @@ if (
         ? 'index.html'
         : url.pathname.slice(1);
 
-    const type = (name.endsWith('.js') || name.endsWith('.mjs'))
+    const type = name.endsWith('.webmanifest') ? 'application/manifest+json' : (name.endsWith('.js') || name.endsWith('.mjs'))
         ? 'text/javascript'
         : name.endsWith('.css')
         ? 'text/css'

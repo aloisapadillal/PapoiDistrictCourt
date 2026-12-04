@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Papoi District Court",
+  "short_name": "Papoi Court",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#252421",
+  "theme_color": "#252421",
+  "icons": [
+    {
+      "src": "/court-seal.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

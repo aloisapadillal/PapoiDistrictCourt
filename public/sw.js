@@ -1,0 +1,4 @@
+// Network-only: never store authenticated pages or case materials.
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',event=>{if(event.request.mode==='navigate'){event.respondWith(fetch(event.request,{cache:'no-store'}).catch(()=>new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Papoi District Court</title><body style="background:#252421;color:#ece6d9;font:18px system-ui;padding:32px"><h1>Papoi District Court</h1><p>An internet connection is required to access court records.</p><button onclick="location.reload()">Try again</button></body>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));}});

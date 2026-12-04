@@ -304,9 +304,10 @@ async function caseRecords(record, name, panel) {
         const count=element('p','','muted');
         const updateCount=()=>{count.textContent=choices.filter(x=>x.check.checked).length+' of '+eligible.length+' characters selected';};
         const original={...records};
-        const selectAll=button('Select All Characters',()=>{for(const {c,check} of choices){check.checked=true;records[c.characterId] ||= original[c.characterId] || {characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()};}updateCount();});
+        const selectAll=button('Select All',()=>{for(const {c,check} of choices){check.checked=true;records[c.characterId] ||= original[c.characterId] || {characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()};}updateCount();});
         selectAll.disabled=!eligible.length;
-        form.append(selectAll,count);
+        selectAll.style.cssText='width:auto;align-self:flex-start;padding:6px 12px;font-size:0.85rem;min-height:0';
+        form.append(selectAll);
         for (const c of eligible) {
             const check=element('input');check.type='checkbox';check.checked=!!records[c.characterId];
             choices.push({c,check});

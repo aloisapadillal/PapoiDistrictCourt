@@ -9,7 +9,7 @@
   "theme_color": "#252421",
   "icons": [
     {
-      "src": "/court-seal.png",
+      "src": "/court-seal.png?v=est2026",
       "sizes": "any",
       "type": "image/png",
       "purpose": "any"

@@ -3,7 +3,7 @@ const {PDFDocument,StandardFonts,rgb}=require('pdf-lib');
 const {getCase,caseFolder,readJSON,writeJSON,updateCase,readCases,saveCases}=require('./cases');
 const settingsFile=path.join(__dirname,'private','court-settings.json');
 const settings=()=>readJSON(settingsFile,{county:'LEAP STEAM COUNTY',school:'LEAP STEAM'});
-function sealPath(){const custom=path.join(__dirname,'private','court-seal.png');return fs.existsSync(custom)?custom:path.join(__dirname,'public','court-seal.png');}
+function sealPath(){const custom=path.join(__dirname,'private','court-seal.png');return path.join(__dirname,'public','court-seal.png');}
 async function makePDF(c,d){
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.TimesRoman),bold=await pdf.embedFont(StandardFonts.TimesRomanBold);let page,y;
  const clean=s=>String(s??'').replace(/[\u0000-\u001f]/g,' ').replace(/[^\u0020-\u007e\u00a0-\u00ff–—‘’“”]/g,'?');

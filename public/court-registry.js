@@ -299,12 +299,22 @@ async function caseRecords(record, name, panel) {
     const form = element('div','','assignment-form');
     const save = async () => { await request(url,'PUT',{records}); await openCase(record.id,name); };
     if (name === 'Characters') {
-        for (const c of characters.filter(c=>!c.archived)) {
-            const check = element('input'); check.type='checkbox'; check.checked=!!records[c.characterId];
-            const label=element('label', '', 'registry-check'); label.append(check,element('span',c.name+' · '+c.role));
-            check.addEventListener('change',()=>{if(check.checked) records[c.characterId]={characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()}; else delete records[c.characterId];});
+        const eligible=characters.filter(c=>!c.archived);
+        const choices=[];
+        const count=element('p','','muted');
+        const updateCount=()=>{count.textContent=choices.filter(x=>x.check.checked).length+' of '+eligible.length+' characters selected';};
+        const original={...records};
+        const selectAll=button('Select All Characters',()=>{for(const {c,check} of choices){check.checked=true;records[c.characterId] ||= original[c.characterId] || {characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()};}updateCount();});
+        selectAll.disabled=!eligible.length;
+        form.append(selectAll,count);
+        for (const c of eligible) {
+            const check=element('input');check.type='checkbox';check.checked=!!records[c.characterId];
+            choices.push({c,check});
+            const label=element('label','','registry-check');label.append(check,element('span',c.name+' · '+c.role));
+            check.addEventListener('change',()=>{if(check.checked) records[c.characterId] ||= original[c.characterId] || {characterId:c.characterId,teamId:null,joinedAt:new Date().toISOString()};else delete records[c.characterId];updateCount();});
             form.append(label);
         }
+        updateCount();
     } else if (name === 'Teams') {
         const input=element('input'); input.placeholder='Team name';
         form.append(input,button('Add Team',async()=>{if(!input.value.trim())return; const id=crypto.randomUUID(); records[id]={id,name:input.value.trim()}; await save();}));

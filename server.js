@@ -118,6 +118,11 @@ if (await handleRegistry(req, res, url, {
    const db=read(NOTES),arr=db[s.id]||[];if(arr.length>=200)return send(res,400,{error:'Notebook is full. Ask the judge to archive notes.'});
    const note={id:crypto.randomUUID(),author,content,createdAt:new Date().toISOString(),hidden:false};arr.push(note);db[s.id]=arr;write(NOTES,db);return send(res,201,{note});
   }
+  if(req.method==='GET'&&url.pathname==='/api/admin/credentials'){
+   if(!requireRole(req,res,'judge'))return;
+   const db=read(CHAR);
+   return send(res,200,{characters:Object.entries(db).map(([id,r])=>({characterId:id,name:r.name||'',role:r.role||'',age:r.age??'',dob:r.dob||'',address:r.address||'',accessCode:r.accessCode||'',archived:Boolean(r.archived)}))});
+  }
   if(req.method==='GET'&&url.pathname==='/api/admin/characters'){
    if(!requireViewer(req,res))return;
 

@@ -709,12 +709,19 @@ card.append(
             element('h2', 'Character Credentials Registry')
         );
 
-        const result = await request('/api/admin/characters');
-
-        const records = [];
-        for (const character of result.characters) {
-            records.push(await request('/api/admin/characters/' + encodeURIComponent(character.characterId)));
+        const loading=element('p','Loading credentials…','muted');
+        credentials.append(loading);
+        let records;
+        try {
+            const result=await request('/api/admin/credentials');
+            if(!Array.isArray(result.characters))throw new Error('Invalid registry response');
+            records=result.characters;
+        } catch(error) {
+            loading.textContent='Unable to load credentials: '+error.message;
+            credentials.append(button('Retry',()=>renderCredentials()));
+            return;
         }
+        loading.remove();
         credentials.append(element('p', records.length + ' registered characters', 'muted'));
 
         const headers = [

@@ -222,6 +222,8 @@ if (
     [
         '/',
         '/app.js',
+        '/robots.txt',
+        '/sitemap.xml',
         '/manifest.webmanifest',
         '/sw.js',
         '/pwa.js',
@@ -241,7 +243,7 @@ if (
         ? 'index.html'
         : url.pathname.slice(1);
 
-    const type = name.endsWith('.webmanifest') ? 'application/manifest+json' : (name.endsWith('.js') || name.endsWith('.mjs'))
+    const type = name.endsWith('.txt') ? 'text/plain' : name.endsWith('.xml') ? 'application/xml' : name.endsWith('.webmanifest') ? 'application/manifest+json' : (name.endsWith('.js') || name.endsWith('.mjs'))
         ? 'text/javascript'
         : name.endsWith('.css')
         ? 'text/css'

@@ -7,7 +7,7 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  const chars=getCharacters(),staff=['judge','faculty'].includes(s.role),judge=s.role==='judge';
  if(!staff&&(!chars[s.id]||chars[s.id].archived))return fail(403,'Character unavailable');
  const [id,section,noteId]=url.pathname.slice(13).split('/');
- const allowed=c=>staff||(['Active','Closed'].includes(c.status)&&Object.hasOwn(readJSON(path.join(caseFolder(c.id),'participants.json')),s.id));
+ const allowed=c=>judge||(s.role==='faculty'&&['Active','Closed'].includes(c.status))||(['Active','Closed'].includes(c.status)&&Object.hasOwn(readJSON(path.join(caseFolder(c.id),'participants.json')),s.id));
  if(id==='cases'&&req.method==='GET'){send(res,200,{cases:Object.values(readCases()).filter(allowed).map(({id,title,status})=>({id,title,status}))});return true;}
  const c=getCase(id);if(!c||!allowed(c))return fail(404,'Case unavailable');
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));

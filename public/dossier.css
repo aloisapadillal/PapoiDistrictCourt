@@ -518,3 +518,11 @@ html[data-theme="light"][data-palette] body button:not([class^="palette-"]):hove
 html[data-theme="light"][data-palette] body :is(.case-tile,.dossier-card,.registry-record,.virtual-id){border-color:var(--border);border-inline-start:4px solid var(--light-tertiary)}
 html[data-theme="light"][data-palette] body :is(input,textarea,select):focus{outline:2px solid var(--light-secondary);outline-offset:1px}
 html[data-theme="light"][data-palette] body main>header{border-bottom:3px solid var(--light-primary)}
+
+/* Credentials registry: neutral, readable light-mode spreadsheet surfaces. */
+html[data-theme="light"] body .registry-table-wrap {background:#FCF9F2;border-color:var(--border)}
+html[data-theme="light"] body .registry-table th {background:var(--ui-active,#E9E4D9);color:var(--ui-heading,#29251e);border-color:var(--border);font-weight:600}
+html[data-theme="light"] body .registry-table tbody tr {background:#FFFDF7;color:#29251e}
+html[data-theme="light"] body .registry-table tbody tr:nth-child(even) {background:#F0EBE1}
+html[data-theme="light"] body .registry-table tbody tr:hover {background:var(--ui-active,#E9E4D9)}
+html[data-theme="light"] body .registry-table td {background:transparent;color:#29251e;border-color:var(--border)}

@@ -227,7 +227,7 @@ async function handleCases(req, res, url, helpers) {
 
         if (method === 'GET' && route === '') {
             send(res, 200, {
-                cases: Object.values(readCases())
+                cases: Object.values(readCases()).filter(c=>session.role==='judge'||['Active','Closed'].includes(c.status))
             });
             return true;
         }
@@ -249,7 +249,7 @@ async function handleCases(req, res, url, helpers) {
         if (method === 'GET' && validCaseId(route)) {
             const record = getCase(route);
 
-            if (!record) {
+            if (!record || (session.role==='faculty'&&!['Active','Closed'].includes(record.status))) {
                 send(res, 404, {
                     error: 'Case not found'
                 });
@@ -266,7 +266,7 @@ async function handleCases(req, res, url, helpers) {
         if (sub) {
             const [_, id, section] = sub;
             const source = getCase(id);
-            if (!source) { send(res, 404, {error:'Case not found'}); return true; }
+            if (!source || (session.role==='faculty'&&!['Active','Closed'].includes(source.status))) { send(res, 404, {error:'Case not found'}); return true; }
             if (section === 'duplicate' && method === 'POST') {
                 const data = await body(req);
                 const copy = createCase({title:data.title, classroom:data.classroom, description:source.description});

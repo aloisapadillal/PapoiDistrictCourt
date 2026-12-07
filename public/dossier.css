@@ -493,3 +493,28 @@ html[data-palette="99"]{--brand-teal:#303F4B;--brand-sage:#B8754B;--ui-action:#3
 
 /* Light mode: near-white warm cream canvas, independent of accent palette. */
 @media screen{html[data-theme="light"],html[data-theme="light"][data-palette]{--brand-ivory:#FBF8F0;--ui-bg:#FBF8F0!important;--court-black:#FBF8F0!important;background:#FBF8F0!important}html[data-theme="light"] body,html[data-theme="light"] body main{background:#FBF8F0!important}}
+
+/* Distinct light-mode accents; canvas and card surfaces remain neutral. */
+html[data-theme="light"][data-palette] {
+ --light-primary:color-mix(in srgb,var(--folder-0,#BC984E) 68%,#181818);
+ --light-secondary:color-mix(in srgb,var(--folder-1,#23645C) 70%,#181818);
+ --light-tertiary:color-mix(in srgb,var(--folder-2,#879681) 72%,#181818);
+ --ui-heading:var(--light-primary);
+ --ui-link:var(--light-primary);
+ --ui-action:var(--light-primary);
+ --ui-action-text:#fff;
+ --brand-gold:var(--light-primary);
+ --brand-sage:var(--light-secondary);
+ --gold:var(--light-primary);
+ --court-gold:var(--light-primary);
+ --ui-secondary:color-mix(in srgb,var(--folder-1) 23%,#fff);
+ --ui-active:color-mix(in srgb,var(--folder-0) 27%,#fff);
+ --border:color-mix(in srgb,var(--folder-2) 60%,#a4a4a4);
+}
+html[data-theme="light"][data-palette] body :is(h1,h2,h3,a,.case-kicker,.id-heading){color:var(--light-primary)}
+html[data-theme="light"][data-palette] body button:not([class^="palette-"]){background:var(--ui-secondary);color:var(--light-secondary);border-color:var(--light-tertiary)}
+html[data-theme="light"][data-palette] body :is(form button[type="submit"],form button:not([type]),.case-tile>button,.registry-nav button.active,.dossier-tabs button.active,.tab.active,.tabs button.active,.studio-page-tabs .selected){background:var(--light-primary);color:#fff;border-color:var(--light-primary)}
+html[data-theme="light"][data-palette] body button:not([class^="palette-"]):hover{background:var(--ui-active);color:var(--light-primary);border-color:var(--light-primary)}
+html[data-theme="light"][data-palette] body :is(.case-tile,.dossier-card,.registry-record,.virtual-id){border-color:var(--border);border-inline-start:4px solid var(--light-tertiary)}
+html[data-theme="light"][data-palette] body :is(input,textarea,select):focus{outline:2px solid var(--light-secondary);outline-offset:1px}
+html[data-theme="light"][data-palette] body main>header{border-bottom:3px solid var(--light-primary)}

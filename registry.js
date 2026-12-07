@@ -123,7 +123,7 @@ function sendPDF(res, bytes, filename) {
 
 function canAccess(document, session, characters) {
     if (session.role === 'judge') return true;
-    if (session.role === 'faculty') return true;
+    if (session.role === 'faculty') return !document.caseId || ['Active','Closed'].includes(getCase(document.caseId)?.status);
 
     if (session.role !== 'character') return false;
 
@@ -193,6 +193,7 @@ async function handleRegistry(req, res, url, helpers) {
             return true;
         }
 
+        if (scope && session.role==='faculty' && !['Active','Closed'].includes(getCase(scope)?.status)) throw new Error('Case unavailable');
         if (scope && !getCase(scope)) throw new Error('Case not found');
         // UPLOAD MASTER PDF
 
@@ -266,7 +267,7 @@ async function handleRegistry(req, res, url, helpers) {
 
             if (
                 !validId(id) ||
-                !readRegistry().masters[id]
+                !readRegistry().masters[id] || (session.role==='faculty' && readRegistry().masters[id].caseId && !['Active','Closed'].includes(getCase(readRegistry().masters[id].caseId)?.status))
             ) {
                 send(res, 404, {
                     error: 'Master file not found'

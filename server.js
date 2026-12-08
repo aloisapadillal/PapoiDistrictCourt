@@ -14,7 +14,7 @@ function hash(code,salt){return crypto.scryptSync(code,salt,64).toString('hex');
 function valid(code,rec){if(!rec)return false;try{return crypto.timingSafeEqual(Buffer.from(hash(code,rec.salt),'hex'),Buffer.from(rec.codeHash,'hex'));}catch{return false;}}
 function cookie(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('papoi_session='))?.slice(14);}
 const sessions={get(key){return read(SESSION_FILE)[key];},set(key,value){const db=read(SESSION_FILE);for(const k of Object.keys(db))if(db[k].expires<=Date.now())delete db[k];db[key]=value;write(SESSION_FILE,db);},delete(key){const db=read(SESSION_FILE);if(Object.hasOwn(db,key)){delete db[key];write(SESSION_FILE,db);}},[Symbol.iterator](){return Object.entries(read(SESSION_FILE))[Symbol.iterator]();}};
-function auth(req){if(req.authRejected)return null;if(req.verifiedPrincipal)return req.verifiedPrincipal;const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()){sessions.delete(key);return null;}return s;}
+function auth(req){if(req.authRejected)return null;if(req.verifiedPrincipal)return req.verifiedPrincipal;const token=cookie(req);if(!token)return null;const key=crypto.createHash('sha256').update(token).digest('hex'),s=sessions.get(key);if(!s||s.expires<Date.now()||(s.badgeId&&read(BADGE).id!==s.badgeId)){sessions.delete(key);return null;}return s;}
 function setSession(res,principal){const seconds=principal.role==='character'?14400:43200;const token=crypto.randomBytes(32).toString('hex');sessions.set(crypto.createHash('sha256').update(token).digest('hex'),{...principal,expires:Date.now()+seconds*1000});return {'Set-Cookie':`papoi_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${production?'; Secure':''}`};}
 async function body(req){let data='',size=0;for await(const chunk of req){size+=chunk.length;if(size>12000000)throw Error('Too large');data+=chunk;}return JSON.parse(data||'{}');}
 function requireRole(req,res,role){const s=auth(req);if(!s||s.role!==role){send(res,403,{error:'Not authorized'});return null;}return s;}
@@ -22,6 +22,9 @@ function requireViewer(req,res){const s=auth(req);if(!s||!['judge','faculty'].in
 function strip(r,id){return {characterId:id,name:r.name||'',age:r.age||null,photo:r.photo||'',dob:r.dob||'',address:r.address||'',role:r.role||'',background:r.background||'',objectives:r.objectives||[],privateInstructions:r.privateInstructions||'',evidence:r.evidence||[]};}
 function publicCharacter(r,id){return {...strip(r,id),archived:Boolean(r.archived)};}
 function noteList(id){return (read(NOTES)[id]||[]).filter(n=>!n.hidden);}
+const BADGE=path.join(DIR,'chief-badge.json');
+const badgeHash=t=>crypto.createHash('sha256').update(t).digest('hex');
+function revokeBadge(){write(BADGE,{});for(const [k,v] of sessions)if(v.badgeId)sessions.delete(k);}
 const storage=require('./persistent-storage');
 const server=http.createServer(storage.wrap(async(req,res)=>{
 res.setHeader(
@@ -66,6 +69,20 @@ if (await handleRegistry(req, res, url, {
     body,
     getCharacters: () => read(CHAR)
 })) return;
+  if(req.method==='POST'&&url.pathname==='/api/admin/badge'){
+   if(!requireRole(req,res,'judge'))return;
+   const b=await body(req);
+   if(b.action==='revoke'){revokeBadge();return send(res,200,{ok:true});}
+   if(b.action!=='create')return send(res,400,{error:'Invalid action'});
+   if(auth(req).badgeId)return send(res,403,{error:'Sign in with your password to issue a new badge'});
+   revokeBadge();const token=crypto.randomBytes(32).toString('hex'),id=crypto.randomUUID();write(BADGE,{hash:badgeHash(token),id});return send(res,200,{token});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/badge/login'){
+   const b=await body(req),rec=read(BADGE),token=b.token;
+   if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token)||!rec.hash||!crypto.timingSafeEqual(Buffer.from(rec.hash,'hex'),Buffer.from(badgeHash(token),'hex')))return send(res,401,{error:'Invalid or revoked badge'});
+   const previous=cookie(req);if(previous)sessions.delete(badgeHash(previous));
+   return send(res,200,{ok:true},setSession(res,{role:'judge',badgeId:rec.id}));
+  }
   if(req.method==='POST'&&url.pathname==='/api/login'){
    const key=req.socket.remoteAddress||'unknown',entry=attempts.get(key)||{n:0,until:0};if(entry.until>Date.now())return send(res,429,{error:'Too many attempts. Try again in 15 minutes.'});
    const b=await body(req),isAdmin=b.accountType==='judge',id=String(b.characterId||'').trim().toUpperCase(),code=String(b.accessCode||'');

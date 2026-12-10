@@ -172,6 +172,9 @@ const descriptionInput = element('textarea');
 descriptionInput.value = record.description || '';
 descriptionInput.rows = 5;
 
+const topicInput=element('input');topicInput.value=record.libraryTopic||'';topicInput.placeholder='e.g. Cyber-Bullying Case';
+const trialInput=element('input');trialInput.type='number';trialInput.min='1';trialInput.max='999';trialInput.value=record.trialNumber||'';
+const dateInput=element('input');dateInput.type='date';dateInput.value=record.trialDate||'';
 const statusInput = element('select');
 
 for (const status of ['Draft', 'Active', 'Closed', 'Archived']) {
@@ -190,6 +193,7 @@ settingsPanel.append(
     classroomInput,
     element('label', 'Case Description'),
     descriptionInput,
+    element('label','Library topic (Chief Justice grouping)'),topicInput,element('label','Trial number'),trialInput,element('label','Trial date'),dateInput,
     element('label', 'Case Status'),
     statusInput,
     button('Save Changes', async () => {
@@ -205,6 +209,7 @@ settingsPanel.append(
                 title: titleInput.value.trim(),
                 classroom: classroomInput.value.trim(),
                 description: descriptionInput.value.trim(),
+                libraryTopic:topicInput.value.trim(),trialNumber:Number(trialInput.value)||0,trialDate:dateInput.value,
                 status: statusInput.value
             }
         );
@@ -343,11 +348,11 @@ async function renderCases() {
     casePage.replaceChildren();
 
     casePage.append(
-        element('h2', 'Court Cases'),
+        element('h2', 'Case Library'),
         element('p', 'Office of the Chief Justice · Court Registry', 'muted'),
         element(
             'p',
-            'Create, manage and organize individual court cases.'
+            'Organize related trials by topic. Each trial retains its own participants, files and release status.'
         )
     );
 
@@ -368,12 +373,16 @@ casePage.append(button('+ Create New Case', () => caseForm()));
         );
     }
 
-    for (const record of result.cases) {
+    const grouped=new Map();
+    for (const record of [...result.cases].sort((a,b)=>(a.libraryTopic||'').localeCompare(b.libraryTopic||'')||(a.trialNumber||0)-(b.trialNumber||0))) {
+        const topic=record.libraryTopic||'Ungrouped trials';
+        if(!grouped.has(topic)){const group=element('section');group.append(element('h3',topic));records.append(group);grouped.set(topic,group);}
         const card = element('div', '', 'registry-record case-tile');
 
         card.append(
             element('div', record.id+' · '+record.status,'case-kicker'),
-            element('h3', record.title),
+            element('h3', (record.trialNumber?'Trial '+String(record.trialNumber).padStart(2,'0')+' — ':'')+record.title),
+            element('p',record.trialDate||'Trial date not set'),
             element(
                 'p',
                 'Class: ' + (record.classroom || 'Unassigned')
@@ -389,9 +398,9 @@ card.append(
     })
 );
 
-        records.append(card);
+        grouped.get(topic).append(card);
     }
-    search.addEventListener('input',()=>{for(const card of records.children)card.hidden=!card.textContent.toLowerCase().includes(search.value.toLowerCase());});
+    search.addEventListener('input',()=>{const q=search.value.toLowerCase();for(const [topic,group] of grouped){for(const card of group.querySelectorAll('.case-tile'))card.hidden=!(topic+' '+card.textContent).toLowerCase().includes(q);group.hidden=!Array.from(group.querySelectorAll('.case-tile')).some(card=>!card.hidden);}});
     casePage.append(records);
 }
 

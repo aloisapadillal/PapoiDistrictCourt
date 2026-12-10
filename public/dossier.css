@@ -536,3 +536,8 @@ html[data-theme="light"][data-palette] body button:not([class^="palette-"]):not(
 html[data-theme="light"][data-palette] body .registry-nav button.active{background:var(--light-primary);color:#fff}
 html[data-theme="dark"][data-palette] body .registry-nav button:not(.active){background:var(--panel);color:var(--ui-text)}
 }
+
+/* Keep both login choices visibly outlined, including inactive tabs. */
+html[data-theme] body #login .tabs button{border:1px solid var(--border)!important;border-radius:8px;min-height:42px}
+html[data-theme] body #login .tabs button:not(.active){background:var(--panel)!important;color:var(--ui-heading)!important}
+html[data-theme] body #login .tabs button.active{background:var(--ui-action)!important;color:var(--ui-action-text)!important;border-color:var(--ui-action)!important}

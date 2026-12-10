@@ -256,6 +256,7 @@ if (
         '/style.css',
         '/document-studio.js',
         '/court-seal.png',
+        '/chief-justice-seal.png',
         '/portal-qr.png',
         '/court-registry.js',
         '/court-registry.css',
@@ -281,7 +282,7 @@ if (
     });
 
     return fs.createReadStream(
-        name==='court-seal.png'?require('./resolution').sealPath():path.join(ROOT, 'public', name)
+        name==='court-seal.png'?require('./resolution').sealPath():path.join(ROOT, 'public', name==='chief-justice-seal.png'?'Chief Justice Logo.png':name)
     ).pipe(res);
 }
   return send(res,404,{error:'Not found'});

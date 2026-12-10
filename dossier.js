@@ -56,10 +56,10 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(staff||c.status!=='Active'||req.method!=='PUT')return fail(403,'Read only');
  const a=activities[noteId];if(!a||!visible(a))return fail(404,'Activity unavailable');
  const key=noteId+':'+s.id,old=submissions[key];if(old?.status==='submitted')return fail(409,'Already submitted');
- const answers=Array.isArray(b.answers)?b.answers.map(x=>String(x).slice(0,6000)):[],summary=String(b.summary||'').slice(0,6000);
+ const answers=Array.isArray(b.answers)?b.answers.map(x=>String(x).slice(0,6000)):[],summaryFields=Object.fromEntries(['caseNumber','caseName','date','judges','verdict','consequences'].map(k=>[k,String(b.summaryFields?.[k]||'').trim().slice(0,1000)])),summary=b.summaryFields?Object.entries(summaryFields).map(([k,v])=>k+': '+v).join('\n'):String(b.summary||'').slice(0,6000);
  if(answers.length!==a.questions.length)return fail(400,'Invalid answers');
- if(b.submit===true&&(!summary.trim()||answers.some(x=>!x.trim())))return fail(400,'Complete summary and all answers');
- submissions[key]={activityId:noteId,characterId:s.id,characterName:chars[s.id].name,role:chars[s.id].role,caseId:id,caseTitle:c.title,trialDate:c.trialDate||'',answers,summary,status:b.submit===true?'submitted':'draft',updatedAt:new Date().toISOString(),submittedAt:b.submit===true?new Date().toISOString():null};writeJSON(file('submissions'),submissions);send(res,200,{ok:true});return true;
+ if(b.submit===true&&(!b.summaryFields||Object.entries(summaryFields).some(([k,v])=>k!=='consequences'&&!v)||(['Guilty','Liable'].includes(summaryFields.verdict)&&!summaryFields.consequences)||answers.some(x=>!x.trim())))return fail(400,'Complete summary and all answers');
+ submissions[key]={activityId:noteId,characterId:s.id,characterName:chars[s.id].name,role:chars[s.id].role,caseId:id,caseTitle:c.title,trialDate:c.trialDate||'',answers,summary,summaryFields,status:b.submit===true?'submitted':'draft',updatedAt:new Date().toISOString(),submittedAt:b.submit===true?new Date().toISOString():null};writeJSON(file('submissions'),submissions);send(res,200,{ok:true});return true;
  }
  if(section==='notes'&&who&&Object.hasOwn(members,who)){
  if(req.method==='GET'){send(res,200,{notes:(readJSON(file('notes'))[who]||[]).filter(n=>!n.hidden)});return true;}

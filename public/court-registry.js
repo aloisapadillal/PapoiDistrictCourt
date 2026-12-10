@@ -105,8 +105,7 @@ async function openCase(caseId, initialSection = 'Overview') {
     const sections = [
         'Overview',
         'Briefings',
-        'Court Files',
-        'Evidence',
+        'Court Records',
         'Notebooks',
         'Credentials',
         'Shared Information', 'Activities', 'Submissions', 'Settings', 'Final Resolution'
@@ -134,7 +133,7 @@ async function openCase(caseId, initialSection = 'Overview') {
         
 } else if (['Characters','Teams','Briefings'].includes(name)) {
     if(name==='Briefings'){const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
- } else if (name === 'Court Files' || name === 'Evidence') {
+ } else if (name === 'Court Records') {
     await window.renderInteractiveAdmin(caseWorkspace,record.id,name);
     const pdfPanel=element('div');caseWorkspace.append(pdfPanel);await renderEvidence(pdfPanel,record.id,name);
 } else if (name === 'Notebooks' || name === 'Credentials') {
@@ -958,7 +957,7 @@ button('Delete master PDF', async () => {
  source.addEventListener('change',()=>load().catch(e=>alert(e.message))); await load();
  target.append(element('h3','Import a document (locked, no recipients)'),source,docs,button('Import selected PDF',async()=>{if(!docs.value)return;await request('/api/registry/import?caseId='+encodeURIComponent(caseId),'POST',{id:docs.value});await renderEvidence(target,caseId,section);}));
  }
- for (const doc of result.documents.filter(d=>(!caseId ? d.category==='ID Badge' : true) && (!caseId || (section==='Evidence' ? d.category==='Evidence' : d.category!=='Evidence')))) {
+ for (const doc of result.documents.filter(d=>(!caseId ? d.category==='ID Badge' : true) && (!caseId || d.category!=='ID Badge'))) {
             const panel = element('div', '', 'detail');
 
             panel.append(

@@ -100,6 +100,9 @@ function createCase(data = {}) {
         classroom: String(
             data.classroom || ''
         ).slice(0, 100),
+        libraryTopic: String(data.libraryTopic || '').trim().slice(0,150),
+        trialNumber: Math.max(0,Math.min(999,Math.floor(Number(data.trialNumber)||0))),
+        trialDate: /^\d{4}-\d{2}-\d{2}$/.test(String(data.trialDate||'')) ? String(data.trialDate) : '',
         status: 'Draft',
         county: readJSON(path.join(PRIVATE,'court-settings.json'),{county:'LEAP STEAM COUNTY'}).county,
         createdAt: now,
@@ -182,6 +185,9 @@ function updateCase(id, data) {
         record.status = data.status;
     }
 
+    if (data.libraryTopic !== undefined) record.libraryTopic = String(data.libraryTopic).trim().slice(0,150);
+    if (data.trialNumber !== undefined) record.trialNumber = Math.max(0,Math.min(999,Math.floor(Number(data.trialNumber)||0)));
+    if (data.trialDate !== undefined) { const date=String(data.trialDate); if(date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid trial date'); record.trialDate=date; }
     record.updatedAt = new Date().toISOString();
 
     saveCases(cases);

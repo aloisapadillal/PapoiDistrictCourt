@@ -22,6 +22,14 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));
  const who=staff?url.searchParams.get('characterId'):s.id;
  if(section==='briefing'&&req.method==='GET'&&who&&Object.hasOwn(members,who)){send(res,200,{briefing:readJSON(file('briefings'))[who]||{}});return true;}
+ if(section==='assignments'){
+ const records=readJSON(file('assignments'));
+ if(req.method==='GET'){const visible=Object.values(records).filter(a=>staff||c.status==='Closed'||((a.released===true||(a.releaseAt&&Date.parse(a.releaseAt)<=Date.now()))&&(a.characterIds||[]).includes(s.id)));send(res,200,{records:visible.map(a=>staff?a:{id:a.id,title:a.title,summary:a.summary,documentIds:a.documentIds||[]})});return true;}
+ if(!judge)return fail(403,'Read only');
+ const b=await body(req);
+ if(req.method==='DELETE'){if(!Object.hasOwn(records,noteId)||b.confirm!==noteId)return fail(400,'Confirmation required');delete records[noteId];}
+ else if(['POST','PUT'].includes(req.method)){if(req.method==='PUT'&&!Object.hasOwn(records,noteId))return fail(404,'Assignment unavailable');const title=String(b.title||'').trim().slice(0,150),summary=String(b.summary||'').slice(0,20000),teamId=String(b.teamId||''),characterIds=Array.isArray(b.characterIds)?[...new Set(b.characterIds)]:[],documentIds=Array.isArray(b.documentIds)?[...new Set(b.documentIds)]:[],releaseAt=b.releaseAt?String(b.releaseAt):null;const teams=readJSON(file('teams'));const registry=readJSON(path.join(path.dirname(path.dirname(caseFolder(id))),'registry','registry.json'));if(!title||!characterIds.length||!Object.hasOwn(teams,teamId)||characterIds.some(x=>!Object.hasOwn(members,x)||members[x].teamId!==teamId)||documentIds.some(x=>!Object.hasOwn(registry.documents||{},x)||registry.documents[x].caseId!==id||registry.documents[x].category==='ID Badge')||(releaseAt&&!Number.isFinite(Date.parse(releaseAt))))return fail(400,'Invalid assignment, recipients, documents or release date');const key=req.method==='POST'?crypto.randomUUID():noteId;records[key]={id:key,title,summary,teamId,characterIds,documentIds,released:b.released===true,releaseAt};}else return fail(405,'Unsupported method');writeJSON(file('assignments'),records);send(res,200,{ok:true});return true;
+ }
  if(section==='content'){
  const records=readJSON(file('interactive'));
  if(req.method==='GET'){send(res,200,{records:staff?Object.values(records):Object.values(records).filter(r=>r.released&&(r.everyone||r.characterIds.includes(s.id)||r.teamIds.includes(members[s.id].teamId))).map(({id,title,summary,category})=>({id,title,summary,category}))});return true;}

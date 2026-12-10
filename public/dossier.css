@@ -526,3 +526,13 @@ html[data-theme="light"] body .registry-table tbody tr {background:#FFFDF7;color
 html[data-theme="light"] body .registry-table tbody tr:nth-child(even) {background:#F0EBE1}
 html[data-theme="light"] body .registry-table tbody tr:hover {background:var(--ui-active,#E9E4D9)}
 html[data-theme="light"] body .registry-table td {background:transparent;color:#29251e;border-color:var(--border)}
+
+/* Neutral profile canvas and readable controls across every palette. */
+@media screen {
+html[data-theme] body :is(.registry-profile,.registry-roster,.registry-profile>section,.registry-profile>nav,.chief-office-heading){background:var(--ui-bg)!important;color:var(--ui-text)}
+html[data-theme] body .registry-profile :is(.detail,.virtual-id,.registry-record){background:var(--panel)!important}
+html[data-theme="light"][data-palette] body button:not([class^="palette-"]):not(.active):not(.danger):not([type="submit"]){background:var(--panel);color:var(--light-primary);border-color:var(--light-tertiary)}
+html[data-theme="light"][data-palette] body button:not([class^="palette-"]):not(.danger):hover{background:var(--light-primary);color:#fff}
+html[data-theme="light"][data-palette] body .registry-nav button.active{background:var(--light-primary);color:#fff}
+html[data-theme="dark"][data-palette] body .registry-nav button:not(.active){background:var(--panel);color:var(--ui-text)}
+}

@@ -289,7 +289,7 @@ async function handleCases(req, res, url, helpers) {
             }
             if (section !== 'duplicate') {
                 const file = path.join(caseFolder(id),section+'.json');
-                if (method === 'GET') { send(res,200,{records:readJSON(file,{})}); return true; }
+                if (method === 'GET') { let records=readJSON(file,{});if(section==='notes'&&session.role==='faculty')records=Object.fromEntries(Object.entries(records).map(([id,notes])=>[id,notes.map(({studentAuthors,...safe})=>safe)]));send(res,200,{records}); return true; }
                 if (method === 'PUT') {
                     const data = await body(req);
                     if (!data.records || typeof data.records !== 'object' || Array.isArray(data.records)) throw new Error('Invalid records');

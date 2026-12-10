@@ -8,6 +8,15 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(!staff&&(!chars[s.id]||chars[s.id].archived))return fail(403,'Character unavailable');
  const [id,section,noteId]=url.pathname.slice(13).split('/');
  const allowed=c=>judge||(s.role==='faculty'&&['Active','Closed'].includes(c.status))||(['Active','Closed'].includes(c.status)&&Object.hasOwn(readJSON(path.join(caseFolder(c.id),'participants.json')),s.id));
+ if(id==='question-bank'){
+ if(!judge)return fail(403,'Restricted action');
+ const bankFile=path.join(path.dirname(caseFolder('PDC-2000-001')),'question-bank.json');
+ if(req.method==='GET'){send(res,200,{records:readJSON(bankFile)});return true;}
+ if(req.method!=='PUT')return fail(405,'Unsupported method');
+ const b=await body(req),category=String(b.category||'').trim().slice(0,100),questions=Array.isArray(b.questions)?b.questions.map(q=>String(q).trim().slice(0,1000)).filter(Boolean):[];
+ if(!category||questions.length!==10)return fail(400,'Category and ten questions required');
+ if(['__proto__','constructor','prototype'].includes(category))return fail(400,'Invalid category');const records=readJSON(bankFile);records[category]=questions;writeJSON(bankFile,records);send(res,200,{ok:true});return true;
+ }
  if(id==='cases'&&req.method==='GET'){send(res,200,{cases:Object.values(readCases()).filter(allowed).map(({id,title,status})=>({id,title,status}))});return true;}
  const c=getCase(id);if(!c||!allowed(c))return fail(404,'Case unavailable');
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));

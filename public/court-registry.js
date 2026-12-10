@@ -111,7 +111,7 @@ async function openCase(caseId, initialSection = 'Overview') {
         'Evidence',
         'Notebooks',
         'Credentials',
-        'Activities', 'Submissions', 'Settings', 'Final Resolution'
+        'Shared Information', 'Activities', 'Submissions', 'Settings', 'Final Resolution'
     ];
 
     async function showSection(name) {
@@ -154,6 +154,14 @@ async function openCase(caseId, initialSection = 'Overview') {
         search.addEventListener('input',displayCredentials);caseWorkspace.append(search,wrap);displayCredentials();
         caseWorkspace.append(button('Export CSV',()=>{const quote=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};const csv=[['Name','Role','ID','Age','DOB','Address','Access Code'],...rows.map(c=>[c.name,c.role,c.characterId,c.age,c.dob,c.address,c.accessCode])].map(r=>r.map(quote).join(',')).join('\n');const link=element('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download=record.id+'-credentials.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}));
     }else{const select=element('select'),notes=element('div');for(const c of roster){const o=element('option',c.name);o.value=c.characterId;select.append(o);}async function display(){notes.replaceChildren();if(!select.value)return;const {records}=await request('/api/cases/'+record.id+'/notes');for(const n of records[select.value]||[]){const card=element('div','','note');card.append(element('p',n.content),button('Delete note',async()=>{if(await ask('Delete this note?')){await request('/api/dossier/'+record.id+'/notes/'+n.id+'?characterId='+encodeURIComponent(select.value),'DELETE',{confirm:n.id});await display();}}));notes.append(card);}notes.append(button('Clear notebook',async()=>{if(await ask('Delete all notes for this character in this case?')){await request('/api/dossier/'+record.id+'/notes/all?characterId='+encodeURIComponent(select.value),'DELETE',{confirm:'all'});await display();}}));}select.addEventListener('change',()=>display().catch(e=>alert(e.message)));caseWorkspace.append(select,notes);await display();}
+ } else if(name==='Shared Information'){
+ if(!record.libraryTopic){caseWorkspace.append(element('p','Assign a library topic in Settings first.'));return;}
+ const base='/api/dossier/'+record.id+'/shared',data=await request(base),all=await request('/api/dossier/cases'),title=element('input'),summary=element('textarea'),grants=[];
+ title.placeholder='Shared record title';summary.placeholder='Shared overview, evidence or instructions';summary.rows=8;caseWorkspace.append(title,summary);
+ const {characters}=await request('/api/admin/characters');
+ for(const item of all.cases){const {case:trial}=await request('/api/cases/'+item.id);if(trial.libraryTopic!==record.libraryTopic)continue;const {records:members}=await request('/api/cases/'+item.id+'/participants');const group=element('details');group.append(element('summary',trial.title));const checks=[];for(const p of characters.filter(x=>Object.hasOwn(members,x.characterId))){const label=element('label'),check=element('input');check.type='checkbox';label.append(check,document.createTextNode(p.name));group.append(label);checks.push([p.characterId,check]);}grants.push([item.id,checks]);caseWorkspace.append(group);}
+ caseWorkspace.append(button('Save shared record',async()=>{await request(base,'POST',{title:title.value,summary:summary.value,grants:grants.map(([caseId,checks])=>({caseId,characterIds:checks.filter(x=>x[1].checked).map(x=>x[0])})).filter(g=>g.characterIds.length)});await openCase(record.id,name);}));
+ for(const r of data.records)caseWorkspace.append(element('h3',r.title),element('p',r.summary));
  } else if(name==='Activities'||name==='Submissions'){
  const base='/api/dossier/'+record.id+'/activities',data=await request(base);
  if(name==='Submissions'){for(const s of data.submissions){const card=element('details');card.append(element('summary',s.characterName+' · '+s.role+' · '+s.status+' · '+s.updatedAt),element('p',s.summary));const a=data.activities.find(x=>x.id===s.activityId);s.answers.forEach((v,i)=>card.append(element('h4',a?.questions[i]||'Question '+(i+1)),element('p',v)));caseWorkspace.append(card);}if(!data.submissions.length)caseWorkspace.append(element('p','No submissions yet.'));}

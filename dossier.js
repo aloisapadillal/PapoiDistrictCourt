@@ -25,11 +25,11 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(section==='shared'){
  const topic=String(c.libraryTopic||'').trim();if(!topic)return fail(400,'Assign a library topic first');
  const sharedFile=path.join(path.dirname(caseFolder(id)),'shared-'+crypto.createHash('sha256').update(topic).digest('hex')+'.json'),records=readJSON(sharedFile);
- if(req.method==='GET'){send(res,200,{records:Object.values(records).filter(r=>judge||(r.grants||[]).some(g=>g.caseId===id&&(s.role==='faculty'||g.characterIds.includes(s.id))))});return true;}
- if(!judge||req.method!=='POST')return fail(403,'Read only');
- const b=await body(req),title=String(b.title||'').trim().slice(0,150),summary=String(b.summary||'').slice(0,20000),grants=Array.isArray(b.grants)?b.grants:[];
+ if(req.method==='GET'){send(res,200,{records:Object.values(records).filter(r=>judge||(r.grants||[]).some(g=>g.caseId===id&&(s.role==='faculty'||g.characterIds.includes(s.id)))).map(r=>judge?r:{id:r.id,title:r.title,summary:r.summary})});return true;}
+ if(!judge||!['POST','PUT','DELETE'].includes(req.method))return fail(403,'Read only');
+ const b=await body(req);if(req.method==='DELETE'){if(!Object.hasOwn(records,noteId)||b.confirm!==noteId)return fail(400,'Confirmation required');delete records[noteId];writeJSON(sharedFile,records);send(res,200,{ok:true});return true;}if(req.method==='PUT'&&!Object.hasOwn(records,noteId))return fail(404,'Record unavailable');const title=String(b.title||'').trim().slice(0,150),summary=String(b.summary||'').slice(0,20000),grants=Array.isArray(b.grants)?b.grants:[];
  if(!title||!summary||!grants.length||grants.some(g=>{const target=getCase(g.caseId);return !target||target.libraryTopic!==topic||!Array.isArray(g.characterIds)||g.characterIds.some(x=>!Object.hasOwn(readJSON(path.join(caseFolder(g.caseId),'participants.json')),x));}))return fail(400,'Invalid shared record or recipients');
- const key=crypto.randomUUID();records[key]={id:key,title,summary,grants};writeJSON(sharedFile,records);send(res,200,{ok:true});return true;
+ const key=req.method==='PUT'?noteId:crypto.randomUUID();records[key]={id:key,title,summary,grants};writeJSON(sharedFile,records);send(res,200,{ok:true});return true;
  }
  if(section==='activities'){
  const activities=readJSON(file('activities')), submissions=readJSON(file('submissions'));

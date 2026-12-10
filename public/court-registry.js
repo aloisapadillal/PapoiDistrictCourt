@@ -480,9 +480,6 @@ card.append(
 
     for (const name of [
         'Profile',
-        'ID Badge',
-        'Private Information',
-        'Role Instructions',
         'Documents',
         'Notebook',
         'Credentials',
@@ -498,7 +495,7 @@ card.append(
                 panel.hidden = key !== name;
             }
 
-            if (name === 'Documents' || name === 'ID Badge') {
+            if (name === 'Documents') {
                 await renderCharacterDocuments(name);
             }
         }));
@@ -521,23 +518,13 @@ card.append(
         field.setAttribute('form', 'adminForm');
     }
 
-    moveField(
-        'editPrivate',
-        profileSections['Private Information']
-    );
-
-    moveField(
-        'editObjectives',
-        profileSections['Role Instructions']
-    );
-
-    for (const name of ['Private Information', 'Role Instructions']) {
-        profileSections[name].append(
-            button('Save changes', () => {
-                editForm.requestSubmit();
-            })
-        );
-    }
+    const profileDetails=element('section','','detail');
+    profileSections.Profile.append(profileDetails);
+    profileDetails.append(element('h3','Private information'));
+    moveField('editPrivate',profileDetails);
+    profileDetails.append(element('h3','Role instructions'));
+    moveField('editObjectives',profileDetails);
+    profileDetails.append(button('Save changes',()=>editForm.requestSubmit()));
 
     const oldEvidenceField = byId('editEvidence');
     const oldEvidenceLabel = document.querySelector(
@@ -614,7 +601,7 @@ card.append(
         profile.hidden = false;
         profileId.replaceChildren();profileCases.replaceChildren(element('h3','Case history'),element('p','Loading assigned trials…'));
         const badge=element('div','','virtual-id'),heading=element('div','','id-heading'),seal=element('img');seal.src='/court-seal.png';seal.alt='Court seal';heading.append(seal,element('div','PAPOI DISTRICT COURT · OFFICIAL CHARACTER IDENTIFICATION'));badge.append(heading,element('div',character.role,'id-role'));const grid=element('div','','id-grid'),photo=element('div','♙','id-photo'),details=element('div');if(character.photo){const img=element('img');img.src=character.photo;img.alt='Character photograph';photo.replaceChildren(img);}for(const [label,value] of [['FULL NAME',character.name],['CHARACTER ID',id],['AGE',character.age],['DATE OF BIRTH',character.dob],['RESIDENTIAL ADDRESS',character.address]])details.append(element('small',label,'id-label'),element('div',String(value??'Not assigned')));grid.append(photo,details);badge.append(grid);profileId.append(badge);
-        const global=await request('/api/registry/documents');if(selectedCharacter.characterId!==id)return;for(const d of global.documents.filter(d=>d.category==='ID Badge'&&d.characterIds.includes(id)))profileId.append(documentLink(d));
+        const global=await request('/api/registry/documents');if(selectedCharacter.characterId!==id)return;for(const d of global.documents.filter(d=>d.category==='ID Badge'&&d.characterIds.includes(id))){const row=element('div');row.append(element('span',d.title+' · '),documentLink(d));profileId.append(row);}
         const {cases}=await request('/api/cases');const history=await Promise.all(cases.map(async trial=>{const {records}=await request('/api/cases/'+trial.id+'/participants');if(!Object.hasOwn(records,id))return null;const [brief,docs,teams]=await Promise.all([request('/api/cases/'+trial.id+'/briefings'),request('/api/registry/documents?caseId='+trial.id),request('/api/cases/'+trial.id+'/teams')]);return {trial,member:records[id],brief:brief.records[id]||{},docs:docs.documents,teams:teams.records};}));if(selectedCharacter.characterId!==id)return;profileCases.replaceChildren(element('h3','Case history'));for(const h of history.filter(Boolean)){const card=element('details','','registry-record');card.append(element('summary',h.trial.title+' · '+h.trial.status),element('p','Designation: '+window.papoiDesignation(h.brief,character.role)),element('p','Team: '+(h.teams[h.member.teamId]?.name||'Unassigned')),button('Open trial',async()=>{await navigate('Cases');await openCase(h.trial.id,'Briefings');}));for(const d of h.docs.filter(d=>d.everyone||d.characterIds.includes(id)||(d.teamIds||[]).includes(h.member.teamId)))card.append(element('p',d.title+' · '+(d.released?'Released':'Locked')),documentLink(d));profileCases.append(card);}if(!history.some(Boolean))profileCases.append(element('p','No assigned trials yet.'));
         for (const [name, section] of Object.entries(profileSections)) {
             section.hidden = name !== 'Profile';

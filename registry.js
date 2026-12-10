@@ -138,6 +138,7 @@ function canAccess(document, session, characters) {
         if (!record || !['Active','Closed'].includes(record.status)) return false;
         const members = readJSON(path.join(caseFolder(record.id),'participants.json'));
         if (!Object.hasOwn(members,session.id)) return false;
+        if(document.category!=='ID Badge' && Object.values(readJSON(path.join(caseFolder(record.id),'assignments.json'))).some(a=>(a.documentIds||[]).includes(document.id)&&(record.status==='Closed'||((a.released===true||(a.releaseAt&&Date.parse(a.releaseAt)<=Date.now()))&&(a.characterIds||[]).includes(session.id))))) return true;
         if (document.released && (document.teamIds || []).includes(members[session.id].teamId)) return true;
     } else if (document.category !== 'ID Badge' || document.everyone || document.characterIds.length!==1) return false;
     return (

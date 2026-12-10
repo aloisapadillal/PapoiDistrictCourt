@@ -77,7 +77,7 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
     const casePage = addPage('Cases');
     const characters = addPage('Characters');
     const evidence = addPage('Court Files');
-    const credentials = addPage('Credentials');
+    const credentials = element('div');
     const courtSettings=addPage('Court Settings');
 
 async function openCase(caseId, initialSection = 'Overview') {
@@ -107,7 +107,6 @@ async function openCase(caseId, initialSection = 'Overview') {
         'Briefings',
         'Court Records',
         'Notebooks',
-        'Credentials',
         'Shared Information', 'Activities', 'Submissions', 'Settings', 'Final Resolution'
     ];
 
@@ -458,6 +457,7 @@ card.append(
     const profileSummary = element('p', '', 'muted');
     const profileTabs = element('nav', '', 'registry-nav');
     const profileContent = element('div');
+    const profileId=element('section'),profileCases=element('section');
 
     profile.append(
         button('← All characters', () => {
@@ -467,8 +467,10 @@ card.append(
         }),
         profileHeading,
         profileSummary,
+        profileId,
         profileTabs,
-        profileContent
+        profileContent,
+        profileCases
     );
 
     const editForm = byId('adminForm');
@@ -553,60 +555,8 @@ card.append(
     let selectedCharacter = null;
 
     async function renderRoster() {
-        const result = await request('/api/admin/characters');
-
-        roster.replaceChildren(
-            element('h2', 'Character Registry'),
-            button('＋ Create character', () => { roster.hidden = true; profile.hidden = true; creation.hidden = false; })
-        );
-
-        const search = element('input');
-        search.placeholder = 'Search name, role or character ID';
-
-        const records = element('div', '', 'registry-records');
-
-        function display() {
-            records.replaceChildren();
-
-            const term = search.value.toLowerCase();
-
-            for (const character of result.characters) {
-                const searchable = [
-                    character.name,
-                    character.role,
-                    character.characterId
-                ].join(' ').toLowerCase();
-
-                if (!searchable.includes(term)) continue;
-
-                const row = button('', () =>
-                    openCharacter(character.characterId)
-                );
-
-                row.className = 'registry-record';
-
-                row.append(
-                    element(
-                        'strong',
-                        character.name || character.characterId
-                    ),
-                    element(
-                        'span',
-                        character.characterId + ' · ' + character.role
-                    ),
-                    element(
-                        'small',
-                        character.archived ? 'Archived' : 'Active'
-                    )
-                );
-
-                records.append(row);
-            }
-        }
-
-        search.addEventListener('input', display);
-        roster.append(search, records);
-        display();
+        roster.replaceChildren(element('h2','Characters & Credentials'),button('＋ Create character',()=>{roster.hidden=true;profile.hidden=true;creation.hidden=false;}),credentials);
+        await renderCredentials();
     }
 
     async function openCharacter(id) {
@@ -662,7 +612,10 @@ card.append(
 
         roster.hidden = true;
         profile.hidden = false;
-
+        profileId.replaceChildren();profileCases.replaceChildren(element('h3','Case history'),element('p','Loading assigned trials…'));
+        const badge=element('div','','virtual-id'),heading=element('div','','id-heading'),seal=element('img');seal.src='/court-seal.png';seal.alt='Court seal';heading.append(seal,element('div','PAPOI DISTRICT COURT · OFFICIAL CHARACTER IDENTIFICATION'));badge.append(heading,element('div',character.role,'id-role'));const grid=element('div','','id-grid'),photo=element('div','♙','id-photo'),details=element('div');if(character.photo){const img=element('img');img.src=character.photo;img.alt='Character photograph';photo.replaceChildren(img);}for(const [label,value] of [['FULL NAME',character.name],['CHARACTER ID',id],['AGE',character.age],['DATE OF BIRTH',character.dob],['RESIDENTIAL ADDRESS',character.address]])details.append(element('small',label,'id-label'),element('div',String(value??'Not assigned')));grid.append(photo,details);badge.append(grid);profileId.append(badge);
+        const global=await request('/api/registry/documents');if(selectedCharacter.characterId!==id)return;for(const d of global.documents.filter(d=>d.category==='ID Badge'&&d.characterIds.includes(id)))profileId.append(documentLink(d));
+        const {cases}=await request('/api/cases');const history=await Promise.all(cases.map(async trial=>{const {records}=await request('/api/cases/'+trial.id+'/participants');if(!Object.hasOwn(records,id))return null;const [brief,docs,teams]=await Promise.all([request('/api/cases/'+trial.id+'/briefings'),request('/api/registry/documents?caseId='+trial.id),request('/api/cases/'+trial.id+'/teams')]);return {trial,member:records[id],brief:brief.records[id]||{},docs:docs.documents,teams:teams.records};}));if(selectedCharacter.characterId!==id)return;profileCases.replaceChildren(element('h3','Case history'));for(const h of history.filter(Boolean)){const card=element('details','','registry-record');card.append(element('summary',h.trial.title+' · '+h.trial.status),element('p','Designation: '+window.papoiDesignation(h.brief,character.role)),element('p','Team: '+(h.teams[h.member.teamId]?.name||'Unassigned')),button('Open trial',async()=>{await navigate('Cases');await openCase(h.trial.id,'Briefings');}));for(const d of h.docs.filter(d=>d.everyone||d.characterIds.includes(id)||(d.teamIds||[]).includes(h.member.teamId)))card.append(element('p',d.title+' · '+(d.released?'Released':'Locked')),documentLink(d));profileCases.append(card);}if(!history.some(Boolean))profileCases.append(element('p','No assigned trials yet.'));
         for (const [name, section] of Object.entries(profileSections)) {
             section.hidden = name !== 'Profile';
         }
@@ -797,6 +750,7 @@ card.append(
                 const tr = element('tr');
 
                 row.forEach((value, index) => {
+                    if(index===0){const td=element('td');td.append(button(value,()=>openCharacter(row[2])));tr.append(td);return;}
                     tr.append(element(
                         'td',
                         value || (index === 6 ? 'Not recoverable' : '')

@@ -123,7 +123,7 @@ function sendPDF(res, bytes, filename) {
 
 function canAccess(document, session, characters) {
     if (session.role === 'judge') return true;
-    if (session.role === 'faculty') return !document.caseId || ['Active','Closed'].includes(getCase(document.caseId)?.status);
+    if (session.role === 'faculty') return (!document.caseId && document.category==='ID Badge') || ['Active','Closed'].includes(getCase(document.caseId)?.status);
 
     if (session.role !== 'character') return false;
 
@@ -355,7 +355,7 @@ if (
             }
 
             if (master.caseId && data.category === 'ID Badge') throw new Error('Use global badge library');
-            if (!master.caseId && data.category !== 'ID Badge') throw new Error('Select a case for court documents');
+            if (!master.caseId && data.category !== 'ID Badge' && (data.everyone || (data.characterIds||[]).length || (data.teamIds||[]).length || data.released)) throw new Error('Global templates must remain private');
             const title = String(
                 data.title || ''
             ).trim().slice(0, 150);
@@ -391,7 +391,7 @@ if (
             const teams = master.caseId ? readJSON(path.join(caseFolder(master.caseId),'teams.json')) : {};
             const teamIds = Array.isArray(data.teamIds) ? [...new Set(data.teamIds)] : [];
             if (teamIds.some(id=>!Object.hasOwn(teams,id)) || (master.caseId && characterIds.some(id=>!Object.hasOwn(members,id)))) throw new Error('Invalid case assignment');
-            if (!master.caseId && (characterIds.length !== 1 || data.everyone)) throw new Error('Select exactly one badge recipient');
+            if (!master.caseId && data.category==='ID Badge' && (characterIds.length !== 1 || data.everyone)) throw new Error('Select exactly one badge recipient');
             const source = await PDFDocument.load(
                 fs.readFileSync(
                     path.join(
@@ -514,7 +514,7 @@ if (
             if (!scope) throw new Error('Select destination case');
             const db = readRegistry();
             const source = db.documents[data.id];
-            if (!source || !source.caseId || source.caseId === scope || !getCase(source.caseId)) throw new Error('Invalid source');
+            if (!source || source.category==='ID Badge' || source.caseId === scope || (source.caseId && !getCase(source.caseId))) throw new Error('Invalid source');
             const id = crypto.randomUUID();
             fs.copyFileSync(path.join(DOCUMENTS,source.id+'.pdf'),path.join(DOCUMENTS,id+'.pdf'));
             const document = {...source,id,caseId:scope,masterId:null,characterIds:[],teamIds:[],everyone:false,released:false,createdAt:new Date().toISOString()};
@@ -579,6 +579,7 @@ if (
                 document.everyone = data.everyone;
             }
 
+            if (!document.caseId && document.category!=='ID Badge' && (document.characterIds.length || data.everyone===true || data.released===true || (data.teamIds||[]).length)) throw new Error('Global templates must remain private');
             if (typeof data.released === 'boolean') {
                 document.released = data.released;
             }

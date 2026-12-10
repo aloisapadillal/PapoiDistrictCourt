@@ -76,7 +76,7 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
 
     const casePage = addPage('Cases');
     const characters = addPage('Characters');
-    const evidence = addPage('ID Badges');
+    const evidence = addPage('Court Files');
     const credentials = addPage('Credentials');
     const courtSettings=addPage('Court Settings');
 
@@ -431,7 +431,7 @@ card.append(
         if (name === 'Cases') await renderCases();
         if (name === 'Characters') { creation.hidden = true; profile.hidden = true; roster.hidden = false; await renderRoster(); }
         if (name === 'Credentials') await renderCredentials();
-        if (name === 'ID Badges') await renderEvidence();
+        if (name === 'Court Files') await renderEvidence();
     }
 
     for (const name of Object.keys(pages)) {
@@ -712,7 +712,7 @@ card.append(
 
         section.append(
             button('Manage document assignments', () =>
-                navigate('ID Badges')
+                navigate('Court Files')
             )
         );
     }
@@ -848,10 +848,10 @@ card.append(
 
     async function renderEvidence(target = evidence, caseId = '', section = '') {
         target.replaceChildren(
-            element('h2', caseId ? section : 'Global ID Badge Library'),
+            element('h2', caseId ? section : 'Court Files · Template Library'),
             element(
                 'p',
-                'Upload completed Canva documents as a master PDF.',
+                'Upload reusable court templates or ID badges as master PDFs. Templates stay private until imported into a trial.',
                 'muted'
             )
         );
@@ -952,12 +952,12 @@ button('Delete master PDF', async () => {
 
         if(caseId){
  const {cases}=await request('/api/cases'); const source=element('select'); const docs=element('select');
- for(const c of cases.filter(c=>c.id!==caseId)){const o=element('option',c.title);o.value=c.id;source.append(o);}
- async function load(){docs.replaceChildren();if(!source.value)return;const r=await request('/api/registry/documents?caseId='+encodeURIComponent(source.value));for(const d of r.documents){const o=element('option',d.title);o.value=d.id;docs.append(o);}}
+ const global=element('option','Court Files · Template Library');global.value='';source.append(global);for(const c of cases.filter(c=>c.id!==caseId)){const o=element('option',c.title);o.value=c.id;source.append(o);}
+ async function load(){docs.replaceChildren();const r=await request('/api/registry/documents?caseId='+encodeURIComponent(source.value));for(const d of r.documents.filter(d=>d.category!=='ID Badge')){const o=element('option',d.title);o.value=d.id;docs.append(o);}}
  source.addEventListener('change',()=>load().catch(e=>alert(e.message))); await load();
  target.append(element('h3','Import a document (locked, no recipients)'),source,docs,button('Import selected PDF',async()=>{if(!docs.value)return;await request('/api/registry/import?caseId='+encodeURIComponent(caseId),'POST',{id:docs.value});await renderEvidence(target,caseId,section);}));
  }
- for (const doc of result.documents.filter(d=>(!caseId ? d.category==='ID Badge' : true) && (!caseId || d.category!=='ID Badge'))) {
+ for (const doc of result.documents.filter(d=>true && (!caseId || d.category!=='ID Badge'))) {
             const panel = element('div', '', 'detail');
 
             panel.append(
@@ -972,7 +972,7 @@ button('Delete master PDF', async () => {
                         : doc.characterIds.join(', ') || 'Nobody')
                 ),
                 documentLink(doc),
-                button('Edit recipients',()=>editRecipients(doc,panel,target,caseId,section)),
+                ...(!caseId&&doc.category!=='ID Badge'?[]:[button('Edit recipients',()=>editRecipients(doc,panel,target,caseId,section)),
                 button(
                     doc.released ? 'Lock document' : 'Release document',
                     async () => {
@@ -984,7 +984,7 @@ button('Delete master PDF', async () => {
 
                         await renderEvidence(target,caseId,section);
                     }
-                ),
+                )]),
                 button('Remove document', async () => {
                     if (!(await ask('Remove ' + doc.title + '?'))) return;
 
@@ -1269,7 +1269,7 @@ async function buildPageGallery(master, pagesInput, container) {
             'Police Report',
             'Other'
         ]) {
-            if (caseId ? name === 'ID Badge' : name !== 'ID Badge') continue;
+            if (caseId && name === 'ID Badge') continue;
             const option = element('option', name);
             option.value = name;
             category.append(option);
@@ -1317,7 +1317,7 @@ async function buildPageGallery(master, pagesInput, container) {
 
         if(caseId)category.value=section==='Evidence'?'Evidence':'Court File';
         const released = checkbox('Release immediately');
-        if(!caseId)released.checked=true;
+        if(!caseId){const sync=()=>{const badge=category.value==='ID Badge';for(const choice of choices){choice.input.disabled=!badge;if(!badge)choice.input.checked=false;}released.disabled=!badge;released.checked=badge;};category.addEventListener('change',sync);sync();}
 
         form.append(
             button('Save assigned document', async () => {

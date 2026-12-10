@@ -43,23 +43,23 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(section==='activities'){
  const activities=readJSON(file('activities')), submissions=readJSON(file('submissions'));
  const role=String(chars[s.id]?.role||'').toLowerCase();
- const visible=a=>a.released===true&&(a.characterIds||[]).includes(s.id)&&(!a.role||a.role.toLowerCase()===role);
- if(req.method==='GET'){send(res,200,staff?{activities:Object.values(activities),submissions:Object.values(submissions)}:{activities:Object.values(activities).filter(visible),submissions:Object.values(submissions).filter(x=>x.characterId===s.id)});return true;}
+ const teamId=members[s.id]?.teamId;const submissionKey=a=>a.id+':'+(a.mode==='team'&&teamId?'team:'+teamId:s.id);const visible=a=>a.released===true&&(a.characterIds||[]).includes(s.id)&&(!a.role||a.role.toLowerCase()===role)&&(a.mode!=='team'||!!teamId);
+ if(req.method==='GET'){send(res,200,staff?{activities:Object.values(activities),submissions:Object.values(submissions)}:{activities:Object.values(activities).filter(visible),submissions:Object.values(activities).filter(visible).map(a=>submissions[submissionKey(a)]).filter(Boolean)});return true;}
  const b=await body(req);
  if(judge&&req.method==='POST'){
  const title=String(b.title||'').trim().slice(0,150),questions=Array.isArray(b.questions)?b.questions.map(q=>String(q).trim().slice(0,1000)).filter(Boolean):[];
  const characterIds=Array.isArray(b.characterIds)?[...new Set(b.characterIds)]:[];
  if(!title||questions.length!==10||!characterIds.length||characterIds.some(x=>!Object.hasOwn(members,x)))return fail(400,'Title, ten questions and valid recipients required');
- const key=crypto.randomUUID();activities[key]={id:key,title,questions,characterIds,role:String(b.role||'').slice(0,100),released:b.released===true,length:String(b.length||'3–4 sentences').slice(0,100),createdAt:new Date().toISOString()};writeJSON(file('activities'),activities);send(res,200,{ok:true});return true;
+ const key=crypto.randomUUID();activities[key]={id:key,title,questions,characterIds,role:String(b.role||'').slice(0,100),released:b.released===true,mode:b.mode==='team'?'team':'individual',length:String(b.length||'3–4 sentences').slice(0,100),createdAt:new Date().toISOString()};writeJSON(file('activities'),activities);send(res,200,{ok:true});return true;
  }
  if(judge&&req.method==='PUT'&&activities[noteId]){activities[noteId].released=b.released===true;writeJSON(file('activities'),activities);send(res,200,{ok:true});return true;}
  if(staff||c.status!=='Active'||req.method!=='PUT')return fail(403,'Read only');
  const a=activities[noteId];if(!a||!visible(a))return fail(404,'Activity unavailable');
- const key=noteId+':'+s.id,old=submissions[key];if(old?.status==='submitted')return fail(409,'Already submitted');
+ if(a.mode==='team'&&!teamId)return fail(400,'Team assignment required');const key=submissionKey(a),old=submissions[key];if(old?.status==='submitted')return fail(409,'Already submitted');
  const answers=Array.isArray(b.answers)?b.answers.map(x=>String(x).slice(0,6000)):[],summaryFields=Object.fromEntries(['caseNumber','caseName','date','judges','verdict','consequences'].map(k=>[k,String(b.summaryFields?.[k]||'').trim().slice(0,1000)])),summary=b.summaryFields?Object.entries(summaryFields).map(([k,v])=>k+': '+v).join('\n'):String(b.summary||'').slice(0,6000);
  if(answers.length!==a.questions.length)return fail(400,'Invalid answers');
  if(b.submit===true&&(!b.summaryFields||Object.entries(summaryFields).some(([k,v])=>k!=='consequences'&&!v)||(['Guilty','Liable'].includes(summaryFields.verdict)&&!summaryFields.consequences)||answers.some(x=>!x.trim())))return fail(400,'Complete summary and all answers');
- submissions[key]={activityId:noteId,characterId:s.id,characterName:chars[s.id].name,role:chars[s.id].role,caseId:id,caseTitle:c.title,trialDate:c.trialDate||'',answers,summary,summaryFields,status:b.submit===true?'submitted':'draft',updatedAt:new Date().toISOString(),submittedAt:b.submit===true?new Date().toISOString():null};writeJSON(file('submissions'),submissions);send(res,200,{ok:true});return true;
+ submissions[key]={activityId:noteId,teamId:a.mode==='team'?teamId:null,characterId:s.id,characterName:chars[s.id].name,role:chars[s.id].role,caseId:id,caseTitle:c.title,trialDate:c.trialDate||'',answers,summary,summaryFields,status:b.submit===true?'submitted':'draft',updatedAt:new Date().toISOString(),submittedAt:b.submit===true?new Date().toISOString():null};writeJSON(file('submissions'),submissions);send(res,200,{ok:true});return true;
  }
  if(section==='notes'&&who&&Object.hasOwn(members,who)){
  if(req.method==='GET'){send(res,200,{notes:(readJSON(file('notes'))[who]||[]).filter(n=>!n.hidden)});return true;}

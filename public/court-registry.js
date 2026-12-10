@@ -111,6 +111,7 @@ async function openCase(caseId, initialSection = 'Overview') {
     ];
 
     async function showSection(name) {
+        rememberChiefView({page:'Cases',caseId,section:name});
         caseWorkspace.replaceChildren();
 
         for (const item of caseNavigation.children) {
@@ -354,7 +355,9 @@ async function caseRecords(record, name, panel) {
     if(name==='Characters')form.append(button('Save Changes',save));panel.append(form);
 }
 
+function rememberChiefView(view){try{sessionStorage.setItem('papoi.chief.view',JSON.stringify(view));}catch{}}
 async function renderCases() {
+    rememberChiefView({page:'Cases'});
     casePage.replaceChildren();
 
     casePage.append(
@@ -415,6 +418,7 @@ card.append(
 }
 
     async function navigate(name) {
+        rememberChiefView({page:name});
         for (const [key, page] of Object.entries(pages)) {
             page.hidden = key !== name;
         }
@@ -491,6 +495,7 @@ card.append(
         profileSections[name] = section;
 
         profileTabs.append(button(name, async () => {
+            if(selectedCharacter)rememberChiefView({page:'Characters',characterId:selectedCharacter.characterId,section:name});
             for (const [key, panel] of Object.entries(profileSections)) {
                 panel.hidden = key !== name;
             }
@@ -546,12 +551,14 @@ card.append(
         await renderCredentials();
     }
 
-    async function openCharacter(id) {
+    async function openCharacter(id, initialSection='Profile') {
         const character = await request(
             '/api/admin/characters/' + encodeURIComponent(id)
         );
 
         selectedCharacter = character;
+        if(!Object.hasOwn(profileSections,initialSection))initialSection='Profile';
+        rememberChiefView({page:'Characters',characterId:id,section:initialSection});
 
         const select = byId('characterSelect');
         if (!Array.from(select.options).some(option => option.value === id)) {
@@ -604,8 +611,9 @@ card.append(
         const global=await request('/api/registry/documents');if(selectedCharacter.characterId!==id)return;for(const d of global.documents.filter(d=>d.category==='ID Badge'&&d.characterIds.includes(id))){const row=element('div');row.append(element('span',d.title+' · '),documentLink(d));profileId.append(row);}
         const {cases}=await request('/api/cases');const history=await Promise.all(cases.map(async trial=>{const {records}=await request('/api/cases/'+trial.id+'/participants');if(!Object.hasOwn(records,id))return null;const [brief,docs,teams]=await Promise.all([request('/api/cases/'+trial.id+'/briefings'),request('/api/registry/documents?caseId='+trial.id),request('/api/cases/'+trial.id+'/teams')]);return {trial,member:records[id],brief:brief.records[id]||{},docs:docs.documents,teams:teams.records};}));if(selectedCharacter.characterId!==id)return;profileCases.replaceChildren(element('h3','Case history'));for(const h of history.filter(Boolean)){const card=element('details','','registry-record');card.append(element('summary',h.trial.title+' · '+h.trial.status),element('p','Designation: '+window.papoiDesignation(h.brief,character.role)),element('p','Team: '+(h.teams[h.member.teamId]?.name||'Unassigned')),button('Open trial',async()=>{await navigate('Cases');await openCase(h.trial.id,'Briefings');}));for(const d of h.docs.filter(d=>d.everyone||d.characterIds.includes(id)||(d.teamIds||[]).includes(h.member.teamId)))card.append(element('p',d.title+' · '+(d.released?'Released':'Locked')),documentLink(d));profileCases.append(card);}if(!history.some(Boolean))profileCases.append(element('p','No assigned trials yet.'));
         for (const [name, section] of Object.entries(profileSections)) {
-            section.hidden = name !== 'Profile';
+            section.hidden = name !== initialSection;
         }
+        if(initialSection==='Documents')await renderCharacterDocuments(initialSection);
     }
 
     async function renderCharacterDocuments(name) {
@@ -1283,6 +1291,10 @@ async function buildPageGallery(master, pagesInput, container) {
         await buildPageGallery(master, pages, form);
     }
 
-    window.openCourtCases = () => navigate('Cases');
+    window.openCourtCases = async () => {
+        let saved={};try{saved=JSON.parse(sessionStorage.getItem('papoi.chief.view')||'{}')||{};}catch{}
+        const page=Object.hasOwn(pages,saved.page)?saved.page:'Cases';
+        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
+    };
     if (!byId('admin').hidden) window.openCourtCases().catch(error=>casePage.append(element('p',error.message)));
 })();

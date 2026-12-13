@@ -108,7 +108,7 @@ async function cleanupExpiredObjects(){
  fs.writeFileSync(file,JSON.stringify(pending),{mode:0o600});await save();
 }
 async function maintain(){require('./retention').sweep();await save();try{await cleanupExpiredObjects();}catch(e){console.error('Submission cleanup deferred:',e.message);}}
-async function init(){if(!enabled)return;await load();makeDirs(root);await maintain();console.log('Persistent private storage initialized');}
+async function init(){if(!enabled)return;await load();makeDirs(root);await maintain();if(await require('./registry').repairTrial1Packet()){await save();console.log('Trial 1 evidence assignments restored');}console.log('Persistent private storage initialized');}
 function wrap(handler){return (req,res)=>{
  if(!enabled||!req.url.startsWith('/api/'))return handler(req,res);
  const task=async()=>{

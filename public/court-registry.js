@@ -92,35 +92,62 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
     const credentials = element('div');
     const courtSettings=addPage('Court Settings');
 
-async function renderTemplateLibrary(){
+async function renderTemplateLibrary(initialFamily=null,initialVersion=null){
  const base='/api/dossier/briefing-templates', {records}=await request(base);
- templatePage.replaceChildren(element('h2','Script Library'),element('p','Open any template to read it, or edit it directly in the library.','muted'));
- const createArea=element('div'),list=element('div');let openEditor=null;
- function editor(t={},host=createArea){
-  if(openEditor?.isConnected){if(openEditor.dataset.dirty==='yes'&&!confirm('Discard unsaved template changes?'))return;openEditor.remove();}
-  const box=element('section','','detail template-inline-editor'),title=element('input'),content=element('textarea'),status=element('p','','muted');
-  title.value=t.title||'';content.value=t.content||'';content.rows=18;title.id='template-editor-title';content.id='template-editor-content';
-  const titleLabel=element('label','Template title'),contentLabel=element('label','Editable template');titleLabel.htmlFor=title.id;contentLabel.htmlFor=content.id;
-  status.setAttribute('role','status');
-  for(const field of [title,content])field.addEventListener('input',()=>box.dataset.dirty='yes');
-  box.append(element('h3',t.id?'Edit template':'New template'),titleLabel,title,contentLabel,content);
+ const groups=new Map();
+ for(const t of records){const key=t.familyId||t.id;if(!groups.has(key))groups.set(key,{id:key,title:t.familyTitle||t.title,versions:[]});groups.get(key).versions.push(t);}
+ let dirty=false;
+ const canLeave=()=>!dirty||confirm('Discard unsaved template changes?');
+ const reset=()=>{dirty=false;templatePage.replaceChildren(element('h2','Script Library'));};
+ function showList(){
+  if(!canLeave())return;reset();
+  templatePage.append(element('p','Choose a template to view its available versions.','muted'),button('+ Create template',()=>showEditor(null,null)));
+  const list=element('div','','template-family-list');
+  for(const g of groups.values()){
+   const card=element('section','','detail template-library-card template-family-card');
+   const info=element('div');info.append(element('h3',g.title),element('small',g.versions.length+' version'+(g.versions.length===1?'':'s'),'muted'));
+   card.append(info,button('View',()=>showVersion(g,g.versions[0].id)));list.append(card);
+  }
+  if(!groups.size)list.append(element('p','No templates yet. Create one above.','muted'));
+  templatePage.append(list);
+ }
+ function showVersion(g,id){
+  if(!canLeave())return;reset();
+  const t=g.versions.find(v=>v.id===id)||g.versions[0];if(!t){showList();return;}
+  templatePage.append(button('← All templates',showList),element('h3',g.title));
+  const select=element('select');select.id='template-version-select';
+  for(const v of g.versions){const o=element('option',v.versionName||'Original');o.value=v.id;select.append(o);}select.value=t.id;
+  const label=element('label','Version');label.htmlFor=select.id;select.onchange=()=>showVersion(g,select.value);
+  const header=element('div','','template-version-header');header.append(label,select,element('p',g.versions.length+' version'+(g.versions.length===1?'':'s')+' of this template','muted'));
+  const paper=element('section','','detail template-reading-view');paper.append(element('h3',t.title),element('div',t.content||'No template text.','preserve template-preview-text'));
   const actions=element('div','','template-library-actions');
-  actions.append(button('Save template',async()=>{if(!title.value.trim()||!content.value.trim())throw Error('Enter a title and template text.');status.textContent='Saving…';try{await request(base+(t.id?'/'+encodeURIComponent(t.id):''),t.id?'PUT':'POST',{title:title.value.trim(),content:content.value});box.dataset.dirty='no';await renderTemplateLibrary();}catch(e){status.textContent=e.message;throw e;}}),button('Cancel',()=>{if(box.dataset.dirty==='yes'&&!confirm('Discard unsaved changes?'))return;box.remove();openEditor=null;}));
-  box.append(actions,status);host.append(box);openEditor=box;box.scrollIntoView({block:'start'});title.focus({preventScroll:true});
+  actions.append(button('Edit',()=>showEditor(g,t)),button('+ New version',()=>showEditor(g,t,true)),button('Delete version',async()=>{if(!await ask('Delete only this version? Other versions and existing trial copies remain.'))return;await request(base+'/'+encodeURIComponent(t.id),'DELETE',{confirm:t.id});await renderTemplateLibrary(g.id);}));
+  templatePage.append(header,paper,actions);
  }
- templatePage.append(button('+ Create template',()=>editor()),createArea,list);
- for(const t of records){
-  const card=element('section','','detail template-library-card'),preview=element('details','','template-preview'),summary=element('summary','View template'),body=element('div',t.content||'No template text.','preserve template-preview-text'),actions=element('div','','template-library-actions');
-  preview.append(summary,body);
-  actions.append(button('Edit',()=>editor(t,card)),button('Duplicate',()=>editor({title:t.title+' (copy)',content:t.content},card)),button('Delete',async()=>{if(await ask('Remove this library template? Existing trial copies remain.')){await request(base+'/'+encodeURIComponent(t.id),'DELETE',{confirm:t.id});await renderTemplateLibrary();}}));
-  card.append(element('h3',t.title),preview,actions);list.append(card);
+ function showEditor(g,t,copy=false){
+  if(!canLeave())return;reset();
+  const box=element('section','','detail template-inline-editor'),title=element('input'),version=element('input'),content=element('textarea'),status=element('p','','muted');
+  const editing=!!t&&!copy;
+  title.value=t?.title||'';title.maxLength=150;title.id='template-editor-title';
+  version.value=copy?'':t?.versionName||'Original';version.placeholder='e.g. Civil trial, Criminal trial, Short version';version.maxLength=80;version.id='template-editor-version';
+  content.value=t?.content||'';content.rows=18;content.id='template-editor-content';content.maxLength=20000;
+  for(const [label,field] of [['Template title',title],['Version name',version],['Template text',content]]){const l=element('label',label);l.htmlFor=field.id;box.append(l,field);field.addEventListener('input',()=>dirty=true);}
+  status.setAttribute('role','status');
+  const back=()=>g?showVersion(g,t.id):showList();
+  const actions=element('div','','template-library-actions');
+  actions.append(button(editing?'Save changes':'Save new '+(copy?'version':'template'),async()=>{
+   if(!title.value.trim()||!content.value.trim()||!version.value.trim())throw Error('Enter a title, version name and template text.');
+   status.textContent='Saving…';
+   try{const result=await request(base+(editing?'/'+encodeURIComponent(t.id):''),editing?'PUT':'POST',{title:title.value.trim(),content:content.value,versionName:version.value.trim(),...(copy?{sourceId:t.id}:{})});dirty=false;await renderTemplateLibrary(result.record.familyId,result.record.id);}catch(e){status.textContent=e.message;throw e;}
+  }),button('Cancel',back));
+  templatePage.append(button('← Back',back),element('h3',editing?'Edit version':copy?'Create new version':'Create template'),box,actions,status);title.focus({preventScroll:true});box.scrollIntoView({block:'start'});
  }
- if(!records.length)list.append(element('p','No templates yet. Create one above.','muted'));
+ if(initialFamily&&groups.has(initialFamily))showVersion(groups.get(initialFamily),initialVersion);else showList();
 }
 async function renderTrialTemplates(target,id){
  const base='/api/dossier/'+id+'/templates';
  const [lib,assigned,participants,roster,brief]=await Promise.all([request('/api/dossier/briefing-templates'),request(base),request('/api/cases/'+id+'/participants'),request('/api/admin/characters'),request('/api/cases/'+id+'/briefings')]);
- const area=element('section','','detail');target.append(area);const select=element('select');for(const t of lib.records){const o=element('option',t.title);o.value=t.id;select.append(o);}area.append(element('label','Template'),select);
+ const area=element('section','','detail');target.append(area);const select=element('select');for(const t of lib.records){const o=element('option',(t.familyTitle||t.title)+' · '+(t.versionName||'Original'));o.value=t.id;select.append(o);}area.append(element('label','Template'),select);
  const checks=[];for(const c of roster.characters.filter(c=>Object.hasOwn(participants.records,c.characterId))){const label=element('label'),check=element('input');check.type='checkbox';check.value=c.characterId;label.append(check,document.createTextNode(c.name+' · '+window.papoiDesignation(brief.records[c.characterId]||{},c.role)));checks.push({check,c});area.append(label);}
  area.append(button('Select lawyers',()=>checks.forEach(({check,c})=>check.checked=window.papoiDesignation(brief.records[c.characterId]||{},c.role)==='Lawyer')),button('Select all',()=>checks.forEach(({check})=>check.checked=true)));
  const release=element('input');release.type='checkbox';release.checked=true;const label=element('label');label.append(release,document.createTextNode('Release immediately'));area.append(label,button('Assign template',async()=>{await request(base,'POST',{templateId:select.value,characterIds:checks.filter(x=>x.check.checked).map(x=>x.check.value),released:release.checked});area.remove();list.remove();await renderTrialTemplates(target,id);}));

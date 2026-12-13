@@ -8,6 +8,17 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(!staff&&(!chars[s.id]||chars[s.id].archived))return fail(403,'Character unavailable');
  const [id,section,noteId]=url.pathname.slice(13).split('/');
  const allowed=c=>judge||(s.role==='faculty'&&['Active','Closed'].includes(c.status))||(['Active','Closed'].includes(c.status)&&Object.hasOwn(readJSON(path.join(caseFolder(c.id),'participants.json')),s.id));
+ const templateFile=path.join(path.dirname(caseFolder('PDC-2000-001')),'briefing-templates.json');
+ const library=()=>readJSON(templateFile,{"opening":{"id":"opening","title":"Opening Statement","content":"Your Honor, members of the jury, and members of the court,\n\nMy name is _[character name]_, and alongside my fellow attorneys, I represent _[your client]_ in the case of _[name of the case]_.\n\nWe are here today because _[what is your client accused of and by who]_.\n\nOur position in this case is that _[what do you think should happen]_.\n\nThroughout this trial, our legal team intends to demonstrate the following:\n\nFirst, _[argument #1]_.\n\nSecond, _[argument #2]_.\n\nFinally, _[argument #3]_.\n\nThe evidence we intend to present will help demonstrate _[why was your client unfairly treated]_.\n\nYou will also hear testimony from witnesses who will help the court understand _[why your client was unfairly treated]_.\n\nAn important law, policy, right, or legal principle that the court should consider is _[legal precedent]_ because _[ruling that explains the precedents relevance to your argument]_.\n\nWe ask the court to carefully consider the evidence, listen to the witnesses, and evaluate the circumstances surrounding this case.\n\nBy the end of this trial, we intend to demonstrate why _[your main argument]_.\n\nThank you, Your Honor."},"closing":{"id":"closing","title":"Closing Argument","content":"Your Honor, members of the jury, and members of the court,\n\nAt the beginning of this trial, our legal team stated that _[what was your opening argument]_.\n\nThroughout these proceedings, the court has heard testimony and examined evidence regarding _[what did your evidence prove]_.\n\nOne of the most significant pieces of evidence presented was _[identify the name of the evidence]_. This is important because _[what did the evidence represent]_.\n\nAdditionally, the testimony provided by _[your key witness, the one who helped you prove your argument]_ demonstrated that _[what did his testimony prove]_.\n\nAnother important fact established during this trial was _[what is an important fact your think the jury and judges should remember]_.\n\nThe opposing legal team argued that _[what the other team argue]_. However, our team believes this argument is insufficient because _[why is their argument lacking]_.\n\nWhen considering the applicable laws, rights, or policies, it is important to recognize that _[mention your legal precedent and why it was important]_.\n\nAlthough _[what was your weakest argument]_, the evidence presented supports our position because _[why was it your weakest but still it helped]_.\n\nBased on the facts, testimony, and evidence presented, we believe that the appropriate decision is _[what do you think the jury should decide]_.\n\nWe respectfully ask the court to take in the fact and rule based on what is legally relevant.\n\nThis decision is important not only because _[why doues your client need this]_, but also because this decision not only impacts my clients present, but also their future.\n\nThank you, Your Honor."}});
+ if(id==='briefing-templates'){
+ if(!judge)return fail(403,'Restricted action');
+ const records=library();
+ if(req.method==='GET'){send(res,200,{records:Object.values(records)});return true;}
+ const b=await body(req);
+ if(req.method==='DELETE'){if(!Object.hasOwn(records,section)||b.confirm!==section)return fail(400,'Confirmation required');delete records[section];}
+ else if(['POST','PUT'].includes(req.method)){const key=req.method==='POST'?crypto.randomUUID():section;if(req.method==='PUT'&&!Object.hasOwn(records,key))return fail(404,'Template unavailable');const title=String(b.title||'').trim(),content=String(b.content||'').trim();if(!title||title.length>150||!content||content.length>20000)return fail(400,'Invalid template');records[key]={id:key,title,content};}else return fail(405,'Unsupported method');
+ writeJSON(templateFile,records);send(res,200,{ok:true});return true;
+ }
  if(id==='question-bank'){
  if(!judge)return fail(403,'Restricted action');
  const bankFile=path.join(path.dirname(caseFolder('PDC-2000-001')),'question-bank.json');
@@ -22,6 +33,22 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));
  const who=staff?url.searchParams.get('characterId'):s.id;
  if(section==='briefing'&&req.method==='GET'&&who&&Object.hasOwn(members,who)){send(res,200,{briefing:readJSON(file('briefings'))[who]||{}});return true;}
+ if(section==='templates'){
+ const records=readJSON(file('template-assignments')), drafts=readJSON(file('template-drafts'));
+ const visible=a=>a.released===true&&a.characterIds.includes(s.id);
+ if(req.method==='GET'){send(res,200,{records:judge?Object.values(records):staff?[]:Object.values(records).filter(visible).map(({characterIds,...a})=>a),drafts:judge?Object.values(drafts):staff?[]:Object.values(drafts).filter(d=>d.characterId===s.id&&records[d.assignmentId]&&visible(records[d.assignmentId]))});return true;}
+ const b=await body(req);
+ if(judge){
+ if(req.method==='POST'){const t=library()[b.templateId],characterIds=Array.isArray(b.characterIds)?[...new Set(b.characterIds)]:[];if(!Object.hasOwn(library(),b.templateId)||!characterIds.length||characterIds.some(x=>!Object.hasOwn(members,x)))return fail(400,'Select template and valid recipients');const key=crypto.randomUUID();records[key]={id:key,title:t.title,content:t.content,characterIds,released:b.released===true};}
+ else if(req.method==='PUT'&&Object.hasOwn(records,noteId)){records[noteId].released=b.released===true;}
+ else if(req.method==='DELETE'&&Object.hasOwn(records,noteId)&&b.confirm===noteId){delete records[noteId];}else return fail(400,'Invalid assignment action');
+ writeJSON(file('template-assignments'),records);send(res,200,{ok:true});return true;
+ }
+ if(staff||c.status!=='Active'||req.method!=='PUT'||!Object.hasOwn(records,noteId)||!visible(records[noteId]))return fail(403,'Read only or unavailable');
+ const key=noteId+':'+s.id,old=drafts[key];if((old?.updatedAt||null)!==(b.version||null))return fail(409,'Draft changed. Reload before saving.');
+ const content=String(b.content||''),authors=Array.isArray(b.authors)?b.authors.map(x=>String(x).trim()).filter(Boolean):[];if(content.length>30000||!authors.length||authors.length>12||authors.some(x=>x.length>120))return fail(400,'Enter student authors and valid text');
+ drafts[key]={assignmentId:noteId,characterId:s.id,characterName:chars[s.id].name,authors,content,updatedAt:new Date().toISOString()};writeJSON(file('template-drafts'),drafts);send(res,200,{ok:true});return true;
+ }
  if(section==='assignments'){
  const records=readJSON(file('assignments'));
  if(req.method==='GET'){const visible=Object.values(records).filter(a=>staff||c.status==='Closed'||((a.released===true||(a.releaseAt&&Date.parse(a.releaseAt)<=Date.now()))&&(a.characterIds||[]).includes(s.id)));send(res,200,{records:visible.map(a=>staff?a:{id:a.id,title:a.title,summary:a.summary,documentIds:a.documentIds||[]})});return true;}

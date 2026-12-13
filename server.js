@@ -275,14 +275,12 @@ if (
         ? 'image/png'
         : 'text/html';
 
-    res.writeHead(200, {
-        'Content-Type': type + '; charset=utf-8',
-        'Cache-Control': 'no-store'
-    });
-
-    return fs.createReadStream(
-        name==='court-seal.png'?require('./resolution').sealPath():path.join(ROOT, 'public', name==='chief-justice-seal.png'?'Chief Justice Logo.png':name)
-    ).pipe(res);
+    let file=name==='court-seal.png'?require('./resolution').sealPath():path.join(ROOT, 'public', name==='chief-justice-seal.png'?'Chief Justice Logo.png':name);
+    // PDF.js assets are installed by npm; missing static assets must never crash the server.
+    if(name.startsWith('pdfjs/')&&!fs.existsSync(file))file=path.join(ROOT,'node_modules','pdfjs-dist','build',path.basename(name));
+    if(!fs.existsSync(file)||!fs.statSync(file).isFile())return send(res,404,{error:'Asset unavailable'});
+    res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});
+    const stream=fs.createReadStream(file);stream.on('error',()=>res.destroy());return stream.pipe(res);
 }
   return send(res,404,{error:'Not found'});
  }catch(e){console.error('Request error:',e.message);return send(res,400,{error:'Invalid request'});}

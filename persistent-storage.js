@@ -89,14 +89,33 @@ async function save(){
  if(rows.length!==1)throw Error('Storage conflict');
  version=next;baseline=serialized;
 }
-async function init(){if(!enabled)return;await load();makeDirs(root);if(version===null)await save();console.log('Persistent private storage initialized');}
+// A retention sweep only queues hashes of expired student uploads. Commit the
+// manifest before deleting any object, and retain shared or still-referenced PDFs.
+async function cleanupExpiredObjects(){
+ const file=path.join(root,'submission-gc.json');if(!fs.existsSync(file))return;
+ const pending=JSON.parse(fs.readFileSync(file,'utf8')),hashes=Object.keys(pending).filter(h=>/^[a-f0-9]{64}$/.test(h));if(!hashes.length)return;
+ const rows=await api('GET',filter+'&select=content');
+ const current=rows[0]?.content;if(current?.version!==version)return;
+ const live=new Set(Object.values(current.pdfs||{}));
+ const removable=hashes.filter(h=>!live.has(h));
+ if(removable.length){
+  const {headers,url}=credentials();headers['Content-Type']='application/json';
+  const res=await fetch(url+'/storage/v1/object/papoi-private',{method:'DELETE',headers,body:JSON.stringify({prefixes:removable.map(h=>'registry-pdfs/'+h+'.pdf')}),signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw Error('Expired student file cleanup failed: '+res.status);
+  await res.arrayBuffer();
+ }
+ for(const h of hashes)delete pending[h];
+ fs.writeFileSync(file,JSON.stringify(pending),{mode:0o600});await save();
+}
+async function maintain(){require('./retention').sweep();await save();try{await cleanupExpiredObjects();}catch(e){console.error('Submission cleanup deferred:',e.message);}}
+async function init(){if(!enabled)return;await load();makeDirs(root);await maintain();console.log('Persistent private storage initialized');}
 function wrap(handler){return (req,res)=>{
  if(!enabled||!req.url.startsWith('/api/'))return handler(req,res);
  const task=async()=>{
  if(res.destroyed)return;
  const head=res.writeHead.bind(res),end=res.end.bind(res);let args=null,ending=null;
  res.writeHead=(...a)=>{args=a;return res;};res.end=(...a)=>{ending=a;return res;};
- try{await load();await handler(req,res);if(!ending)throw Error('Unsupported API response');await save();
+ try{await load();await maintain();await handler(req,res);if(!ending)throw Error('Unsupported API response');await save();
  res.writeHead=head;res.end=end;if(args)head(...args);end(...ending);
  }catch(e){console.error('Persistent storage error:',e.message);res.writeHead=head;res.end=end;
  try{if(baseline)await restore(JSON.parse(baseline));}catch{console.error('Storage recovery failed');version=null;}

@@ -130,10 +130,17 @@ function evidenceAssignment(document, session, members) {
     const briefing = Object.values(readJSON(path.join(caseFolder(document.caseId),'assignments.json'))).some(a => (a.documentIds||[]).includes(document.id) && (a.characterIds||[]).includes(session.id) && (a.released===true || (a.releaseAt && Date.parse(a.releaseAt)<=Date.now())));
     return direct || briefing;
 }
+function isTrialLawyer(document,session,characters) {
+    const b=readJSON(path.join(caseFolder(document.caseId),'briefings.json'))[session.id]||{};
+    const designation=b.designation;
+    if(['Witness','Lawyer','Judge','Juror','Police officer','Reporter','Visitor','Typographer','Court illustrator'].includes(designation))return designation==='Lawyer';
+    const role=String(b.trialRole||characters[session.id]?.role||'');
+    return !/defendant|accused|witness/i.test(role)&&/attorney|lawyer|counsel|prosecut/i.test(role);
+}
 function canPresent(document,session,characters) {
     if(session.role!=='character'||!characters[session.id]||characters[session.id].archived||document.category!=='Evidence'||document.everyone||document.presentedAt||!document.caseId||getCase(document.caseId)?.status!=='Active') return false;
     const members=readJSON(path.join(caseFolder(document.caseId),'participants.json'));
-    return evidenceAssignment(document,session,members);
+    return isTrialLawyer(document,session,characters)&&evidenceAssignment(document,session,members);
 }
 function canAccess(document, session, characters) {
     if (session.role === 'judge') return true;
@@ -304,7 +311,7 @@ async function handleRegistry(req, res, url, helpers) {
         if (method === 'POST' && /^documents\/[0-9a-f-]{36}\/present$/.test(route) && session.role==='character') {
             const id=route.split('/')[1],db=readRegistry(),document=db.documents[id];
             if (!document || !canPresent(document,session,getCharacters())) {
-                send(res,403,{error:'Only assigned, available evidence in an active case can be presented.'});return true;
+                send(res,403,{error:'Only assigned lawyers may present their available evidence in an active case.'});return true;
             }
             document.presentedAt=new Date().toISOString();
             document.presentedBy=session.id;
@@ -602,6 +609,7 @@ if (
                     category: document.category,
                     pageCount: document.pages.length, caseId: document.caseId || null,
                     presented: document.category==='Evidence' && !!document.presentedAt,
+                    privateAssigned: document.category==='Evidence' && !document.everyone && !!document.caseId && evidenceAssignment(document,session,readJSON(path.join(caseFolder(document.caseId),'participants.json'))),
                     canPresent: canPresent(document,session,characters)
                 }));
 

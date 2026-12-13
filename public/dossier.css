@@ -574,3 +574,29 @@ html[data-theme] body .page-preview-options{border-top:1px solid var(--border);p
  html[data-theme] body .evidence-card button{width:100%}
 }
 }
+
+/* Classroom navigation: primary tasks first; less-used tools stay in menus. */
+@media screen {
+html[data-theme] body .classroom-nav,html[data-theme] body .case-navigation{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+html[data-theme] body .nav-more{position:relative;min-width:0;margin:0}
+html[data-theme] body .nav-more>summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:8px;color:var(--ui-heading);background:var(--panel);padding:11px 14px;min-height:44px;font-weight:600;font-size:14px}
+html[data-theme] body .nav-more>summary::-webkit-details-marker{display:none}
+html[data-theme] body .nav-more>summary::after{content:" ▾"}
+html[data-theme] body .nav-more>summary.active{border-color:var(--ui-action);color:var(--ui-heading)}
+html[data-theme] body .nav-more-items{display:flex;flex-direction:column;gap:4px;padding:8px;margin-top:5px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+html[data-theme] body .nav-more-items button{text-align:left;margin:0!important}
+html[data-theme] body .trial-live-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin:12px 0;background:var(--panel)}
+html[data-theme] body .trial-live-actions button{background:var(--ui-action)!important;color:var(--ui-action-text)!important;border-color:var(--ui-action)!important}
+html[data-theme] body .trial-description{width:100%;margin:0;color:var(--ui-text)}
+html[data-theme] body .trial-description summary{min-height:32px!important;padding:4px 0!important;font-size:13px}
+html[data-theme] body .trial-description p{margin:8px 0;overflow-wrap:anywhere}
+html[data-theme] body .trial-list .case-tile{min-height:0;gap:8px}
+html[data-theme] body .trial-list .case-tile h3{margin:4px 0}
+html[data-theme] body .trial-list .case-tile>p{margin:2px 0}
+@media(max-width:600px){
+ html[data-theme] body .case-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-theme] body .nav-more{width:100%}
+ html[data-theme] body .nav-more>summary{white-space:normal}
+ html[data-theme] body .trial-live-actions button{width:100%}
+}
+}

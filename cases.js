@@ -182,6 +182,9 @@ function updateCase(id, data) {
             throw new Error('Invalid case status');
         }
 
+        if(['Closed','Archived'].includes(data.status)){
+            if(!record.workRetentionStartedAt||!['Closed','Archived'].includes(record.status))record.workRetentionStartedAt=new Date().toISOString();
+        }else {delete record.workRetentionStartedAt;delete record.studentWorkPurgedAt;}
         record.status = data.status;
     }
 

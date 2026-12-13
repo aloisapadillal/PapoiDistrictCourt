@@ -124,7 +124,7 @@ async function openCase(caseId, initialSection = 'Overview') {
     const sections = [
         'Overview',
         'Briefings', 'Evidence', 'Court Records', 'Activities',
-        'Notebooks', 'Shared Information', 'Submissions', 'Final Resolution', 'Settings'
+        'Notebooks', 'Shared Information', 'Final Resolution', 'Settings'
     ];
 
     async function showSection(name) {
@@ -487,9 +487,9 @@ card.append(
         profileHeading,
         profileSummary,
         profileId,
+        profileCases,
         profileTabs,
-        profileContent,
-        profileCases
+        profileContent
     );
 
     const editForm = byId('adminForm');
@@ -624,7 +624,40 @@ card.append(
         profileId.replaceChildren();profileCases.replaceChildren(element('h3','Case history'),element('p','Loading assigned trials…'));
         const badge=element('div','','virtual-id'),heading=element('div','','id-heading'),seal=element('img');seal.src='/court-seal.png';seal.alt='Court seal';heading.append(seal,element('div','PAPOI DISTRICT COURT · OFFICIAL CHARACTER IDENTIFICATION'));badge.append(heading,element('div',character.role,'id-role'));const grid=element('div','','id-grid'),photo=element('div','♙','id-photo'),details=element('div');if(character.photo){const img=element('img');img.src=character.photo;img.alt='Character photograph';photo.replaceChildren(img);}for(const [label,value] of [['FULL NAME',character.name],['CHARACTER ID',id],['AGE',character.age],['DATE OF BIRTH',character.dob],['RESIDENTIAL ADDRESS',character.address]])details.append(element('small',label,'id-label'),element('div',String(value??'Not assigned')));grid.append(photo,details);badge.append(grid);profileId.append(badge);
         const global=await request('/api/registry/documents');if(selectedCharacter.characterId!==id)return;for(const d of global.documents.filter(d=>d.category==='ID Badge'&&d.characterIds.includes(id))){const row=element('div');row.append(element('span',d.title+' · '),documentLink(d));profileId.append(row);}
-        const {cases}=await request('/api/cases');const history=await Promise.all(cases.map(async trial=>{const {records}=await request('/api/cases/'+trial.id+'/participants');if(!Object.hasOwn(records,id))return null;const [brief,docs,teams]=await Promise.all([request('/api/cases/'+trial.id+'/briefings'),request('/api/registry/documents?caseId='+trial.id),request('/api/cases/'+trial.id+'/teams')]);return {trial,member:records[id],brief:brief.records[id]||{},docs:docs.documents,teams:teams.records};}));if(selectedCharacter.characterId!==id)return;profileCases.replaceChildren(element('h3','Case history'));for(const h of history.filter(Boolean)){const card=element('details','','registry-record');card.append(element('summary',h.trial.title+' · '+h.trial.status),element('p','Designation: '+window.papoiDesignation(h.brief,character.role)),element('p','Team: '+(h.teams[h.member.teamId]?.name||'Unassigned')),button('Open trial',async()=>{await navigate('Cases');await openCase(h.trial.id,'Briefings');}));for(const d of h.docs.filter(d=>d.everyone||d.characterIds.includes(id)||(d.teamIds||[]).includes(h.member.teamId)))card.append(element('p',d.title+' · '+(d.released?'Released':'Locked')),documentLink(d));profileCases.append(card);}if(!history.some(Boolean))profileCases.append(element('p','No assigned trials yet.'));
+        const {cases}=await request('/api/cases');
+        const history=(await Promise.all(cases.map(async trial=>{const {records}=await request('/api/cases/'+trial.id+'/participants');return Object.hasOwn(records,id)?{trial,member:records[id]}:null;}))).filter(Boolean).sort((a,b)=>Number(b.trial.status==='Active')-Number(a.trial.status==='Active')||(a.trial.trialNumber||0)-(b.trial.trialNumber||0));
+        if(selectedCharacter.characterId!==id)return;
+        profileCases.replaceChildren(element('h3','Trial file'));
+        if(!history.length)profileCases.append(element('p','No assigned trials yet.','muted'));
+        else{
+          const picker=element('select'),panel=element('section','','detail character-trial-file');picker.setAttribute('aria-label','Select character trial');
+          for(const h of history){const o=element('option',h.trial.title+' · '+h.trial.status);o.value=h.trial.id;picker.append(o);}
+          profileCases.append(element('label','Choose trial'),picker,panel);
+          let turn=0;
+          async function showTrialFile(){
+            const token=++turn,h=history.find(x=>x.trial.id===picker.value),base='/api/dossier/'+h.trial.id;
+            panel.replaceChildren(element('p','Loading trial file…','muted'));
+            try{
+              const [brief,docs,teams,work,assignments]=await Promise.all([request('/api/cases/'+h.trial.id+'/briefings'),request('/api/registry/documents?caseId='+h.trial.id),request('/api/cases/'+h.trial.id+'/teams'),request(base+'/character-work?characterId='+encodeURIComponent(id)),request(base+'/assignments')]);
+              if(token!==turn||selectedCharacter.characterId!==id)return;
+              const b=brief.records[id]||{},assigned=docs.documents.filter(d=>d.everyone||d.characterIds.includes(id)||(d.teamIds||[]).includes(h.member.teamId)||assignments.records.some(a=>(a.characterIds||[]).includes(id)&&(a.documentIds||[]).includes(d.id)));
+              panel.replaceChildren(element('h3',window.papoiDesignation(b,character.role)),element('p','Team: '+(teams.records[h.member.teamId]?.name||'Unassigned'),'muted'));
+              panel.append(element('h3','Student work'),element('p',work.purgedAt?'Submitted work expired on '+new Date(work.purgedAt).toLocaleDateString()+'. Separate notes and drafts remain.':work.expiresAt?'Submitted work expires '+new Date(work.expiresAt).toLocaleDateString()+'. Download anything you want to keep.':'Submitted work is kept for three months after the trial closes.','muted'));
+              const exportLines=[character.name,h.trial.title,'Student work'];
+              function recordBlock(label,value){const d=element('details','','student-work-item');d.append(element('summary',label),element('p',value||'No content','preserve'));panel.append(d);exportLines.push('\n'+label,value||'No content');}
+              for(const w of work.uploads){const row=element('div','','registry-record');const a=element('a',w.title),download=element('a','Download PDF');a.href=download.href='/api/registry/work/'+encodeURIComponent(w.id)+'?caseId='+encodeURIComponent(h.trial.id);a.target='_blank';a.rel='noopener';download.download=w.title.replace(/\.[^.]+$/,'')+'.pdf';row.append(element('strong',w.role+' · '+w.title),element('small',new Date(w.createdAt).toLocaleString()),a,download);panel.append(row);exportLines.push('Uploaded file: '+w.title);}
+              if(work.juror)recordBlock('Jury '+(work.juror.submittedAt?'verdict · submitted':'draft'),['Notes: '+work.juror.notes,'Verdict: '+(work.juror.verdict||'Not selected'),'Reasoning: '+work.juror.reasoning].join('\n\n'));
+              for(const v of work.submissions)recordBlock(v.title+' · '+v.status,[v.summary||'',...(v.answers||[]).map((ans,i)=>(v.questions[i]||'Question '+(i+1))+'\n'+ans)].join('\n\n'));
+              for(const v of work.drafts)recordBlock(v.title+' · script draft',v.content);
+              for(const n of work.notes)recordBlock('Notebook · '+new Date(n.createdAt).toLocaleDateString(),n.content);
+              if(!work.uploads.length&&!work.juror&&!work.submissions.length&&!work.drafts.length&&!work.notes.length)panel.append(element('p','No student work yet.','muted'));
+              if(exportLines.length>3)panel.append(button('Download written work',()=>{const url=URL.createObjectURL(new Blob([exportLines.join('\n')],{type:'text/plain;charset=utf-8'}));const a=element('a');a.href=url;a.download=h.trial.id+'-'+id+'-work.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+              const instructions=element('details','','student-work-item');instructions.append(element('summary','Case briefing'));for(const [key,label] of window.papoiBriefingFields(window.papoiDesignation(b,character.role))){if(b[key])instructions.append(element('h4',label),element('p',Array.isArray(b[key])?b[key].join('\n'):String(b[key]),'preserve'));}panel.append(instructions);
+              const documents=element('details','','student-work-item');documents.append(element('summary','Assigned evidence & documents ('+assigned.length+')'));for(const d of assigned)documents.append(element('p',d.title+' · '+(d.released?'Available':'Locked')),documentLink(d));panel.append(documents,button('Open trial',async()=>{await navigate('Cases');await openCase(h.trial.id,'Briefings');}));
+            }catch(e){if(token===turn)panel.replaceChildren(element('p','Unable to open trial file: '+e.message),button('Retry',showTrialFile));}
+          }
+          picker.addEventListener('change',showTrialFile);await showTrialFile();
+        }
         for (const [name, section] of Object.entries(profileSections)) {
             section.hidden = name !== initialSection;
         }

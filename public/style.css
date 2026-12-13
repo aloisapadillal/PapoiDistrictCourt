@@ -13,3 +13,7 @@ main{max-width:1050px}h1{color:#e2c17f}.tab.active{background:#4b402b;border-col
 #admin .chief-office-heading{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;padding:1rem 0 .5rem;box-sizing:border-box}#admin .chief-office-heading img{display:block;width:clamp(100px,20vw,150px);height:auto;aspect-ratio:1;object-fit:contain;margin:0 auto .65rem;background:#242424;border-radius:50%}#admin .chief-office-heading h2{margin:.25rem 0;font-family:Georgia,serif;text-align:center}#admin .chief-office-heading p{margin:.25rem 0;text-align:center}#admin .chief-office-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem}
 
 body.chief-view main>header{gap:10px;padding-bottom:12px;flex-wrap:wrap}body.chief-view main>header .court-logo{width:42px;height:42px}body.chief-view main>header h1{font-size:clamp(15px,2.2vw,20px);letter-spacing:.5px}body.chief-view main>header p{font-size:9px;margin:4px 0}#chiefHeaderActions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}#chiefHeaderActions button{padding:7px 10px;font-size:12px;white-space:nowrap}@media(max-width:600px){#chiefHeaderActions{margin-left:0}body.chief-view main>header{column-gap:8px;row-gap:8px}}
+
+/* The login-page scanner is for phones; the badge URL remains usable. */
+.mobile-badge-scan{display:none}
+@media (max-width:950px) and (pointer:coarse){.mobile-badge-scan{display:inline-block}}

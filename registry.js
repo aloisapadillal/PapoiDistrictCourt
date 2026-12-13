@@ -94,12 +94,16 @@ function parsePages(selection, totalPages) {
 async function readUpload(req) {
     const chunks = [];
     let size = 0;
+    const limit = 50 * 1024 * 1024;
+    if (Number(req.headers['content-length'] || 0) > limit) {
+        throw Object.assign(new Error('PDF exceeds 50 MB. Split or compress the PDF before uploading.'), { status: 413 });
+    }
 
     for await (const chunk of req) {
         size += chunk.length;
 
-        if (size > 100 * 1024 * 1024) {
-            throw new Error('PDF exceeds 100 MB');
+        if (size > limit) {
+            throw Object.assign(new Error('PDF exceeds 50 MB. Split or compress the PDF before uploading.'), { status: 413 });
         }
 
         chunks.push(chunk);
@@ -634,7 +638,7 @@ if (
         return true;
 
     } catch (error) {
-        send(res, 400, {
+        send(res, error.status === 413 ? 413 : 400, {
             error: error.message || 'Registry error'
         });
 

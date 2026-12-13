@@ -76,10 +76,27 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
 
     const casePage = addPage('Cases');
     const characters = addPage('Characters');
+    const templatePage=addPage('Briefings');
     const evidence = addPage('Court Files');
     const credentials = element('div');
     const courtSettings=addPage('Court Settings');
 
+async function renderTemplateLibrary(){
+ const base='/api/dossier/briefing-templates', {records}=await request(base);
+ templatePage.replaceChildren(element('h2','Briefing Template Library'));
+ function editor(t={}){const box=element('section','','detail'),title=element('input'),content=element('textarea');title.value=t.title||'';content.value=t.content||'';content.rows=18;box.append(element('label','Template title'),title,element('label','Editable template'),content,button('Save template',async()=>{await request(base+(t.id?'/'+t.id:''),t.id?'PUT':'POST',{title:title.value,content:content.value});await renderTemplateLibrary();}),button('Cancel',()=>box.remove()));templatePage.append(box);}
+ templatePage.append(button('+ Create template',()=>editor()));
+ for(const t of records){const card=element('section','','detail');card.append(element('h3',t.title),button('Edit',()=>editor(t)),button('Duplicate',()=>editor({title:t.title+' (copy)',content:t.content})),button('Delete',async()=>{if(await ask('Remove this library template? Existing trial copies remain.')){await request(base+'/'+t.id,'DELETE',{confirm:t.id});await renderTemplateLibrary();}}));templatePage.append(card);}
+}
+async function renderTrialTemplates(target,id){
+ const base='/api/dossier/'+id+'/templates';
+ const [lib,assigned,participants,roster,brief]=await Promise.all([request('/api/dossier/briefing-templates'),request(base),request('/api/cases/'+id+'/participants'),request('/api/admin/characters'),request('/api/cases/'+id+'/briefings')]);
+ const area=element('section','','detail');target.append(area);const select=element('select');for(const t of lib.records){const o=element('option',t.title);o.value=t.id;select.append(o);}area.append(element('label','Template'),select);
+ const checks=[];for(const c of roster.characters.filter(c=>Object.hasOwn(participants.records,c.characterId))){const label=element('label'),check=element('input');check.type='checkbox';check.value=c.characterId;label.append(check,document.createTextNode(c.name+' · '+window.papoiDesignation(brief.records[c.characterId]||{},c.role)));checks.push({check,c});area.append(label);}
+ area.append(button('Select lawyers',()=>checks.forEach(({check,c})=>check.checked=window.papoiDesignation(brief.records[c.characterId]||{},c.role)==='Lawyer')),button('Select all',()=>checks.forEach(({check})=>check.checked=true)));
+ const release=element('input');release.type='checkbox';release.checked=true;const label=element('label');label.append(release,document.createTextNode('Release immediately'));area.append(label,button('Assign template',async()=>{await request(base,'POST',{templateId:select.value,characterIds:checks.filter(x=>x.check.checked).map(x=>x.check.value),released:release.checked});area.remove();list.remove();await renderTrialTemplates(target,id);}));
+ const list=element('section');target.append(list);for(const a of assigned.records){const card=element('section','','detail');card.append(element('h3',a.title),element('p',a.characterIds.map(x=>roster.characters.find(c=>c.characterId===x)?.name||x).join(', ')),button(a.released?'Lock':'Release',async()=>{await request(base+'/'+a.id,'PUT',{released:!a.released});area.remove();list.remove();await renderTrialTemplates(target,id);}),button('Remove assignment',async()=>{if(await ask('Remove assignment? Saved drafts remain in storage.')){await request(base+'/'+a.id,'DELETE',{confirm:a.id});area.remove();list.remove();await renderTrialTemplates(target,id);}}));for(const d of assigned.drafts.filter(d=>d.assignmentId===a.id)){const detail=element('details');detail.append(element('summary',d.characterName+' · '+d.authors.join(', ')),element('pre',d.content));card.append(detail);}list.append(card);}
+}
 async function openCase(caseId, initialSection = 'Overview') {
     const result = await request('/api/cases/' + caseId);
     const record = result.case;
@@ -121,7 +138,7 @@ async function openCase(caseId, initialSection = 'Overview') {
             );
         }
 
-        caseWorkspace.append(element('h3', name));if(['Characters','Teams'].includes(name))caseWorkspace.append(button('Back to Briefings',()=>showSection('Briefings')));
+        caseWorkspace.append(element('h3', name));if(['Characters','Teams','Templates'].includes(name))caseWorkspace.append(button('Back to Briefings',()=>showSection('Briefings')));
 
         if (name === 'Overview') {
             caseWorkspace.append(
@@ -132,8 +149,9 @@ async function openCase(caseId, initialSection = 'Overview') {
             );
         
 } else if (['Characters','Teams','Briefings'].includes(name)) {
-    if(name==='Briefings'){const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
- } else if (name === 'Court Records') {
+    if(name==='Briefings'){const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')),button('Templates',()=>showSection('Templates')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
+ } else if(name==='Templates'){await renderTrialTemplates(caseWorkspace,caseId); 
+} else if (name === 'Court Records') {
     await window.renderInteractiveAdmin(caseWorkspace,record.id,name);
     const pdfPanel=element('div');caseWorkspace.append(pdfPanel);await renderEvidence(pdfPanel,record.id,name);
 } else if (name === 'Notebooks' || name === 'Credentials') {
@@ -435,6 +453,7 @@ card.append(
         if (name === 'Characters') { creation.hidden = true; profile.hidden = true; roster.hidden = false; await renderRoster(); }
         if (name === 'Credentials') await renderCredentials();
         if (name === 'Court Files') await renderEvidence();
+        if(name==='Briefings')await renderTemplateLibrary();
     }
 
     for (const name of Object.keys(pages)) {
@@ -1294,7 +1313,7 @@ async function buildPageGallery(master, pagesInput, container) {
     window.openCourtCases = async () => {
         let saved={};try{saved=JSON.parse(sessionStorage.getItem('papoi.chief.view')||'{}')||{};}catch{}
         const page=Object.hasOwn(pages,saved.page)?saved.page:'Cases';
-        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
+        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams','Templates'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
     };
     if (!byId('admin').hidden) window.openCourtCases().catch(error=>casePage.append(element('p',error.message)));
 })();

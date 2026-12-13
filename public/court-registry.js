@@ -59,7 +59,7 @@
     const notebookPanel = byId('adminNotes').closest('.detail');
     const oldDocuments = byId('documentForm').closest('.detail');
 
-    const navigation = element('nav', '', 'registry-nav');
+    const navigation = element('nav', '', 'registry-nav classroom-nav');navigation.setAttribute('aria-label','Chief Justice workspace');
     const workspace = element('div', '', 'registry-workspace');
 
     admin.insertBefore(navigation, createPanel);
@@ -110,14 +110,14 @@ async function openCase(caseId, initialSection = 'Overview') {
             await renderCases();
         }),
         element('h2', record.title),
-        element('p', 'Case Number: ' + record.id),
-        element('p', 'Status: ' + record.status),
-        element(
-            'p',
-            'Class: ' + (record.classroom || 'Unassigned')
-        )
+        element('p', record.id+' · '+(record.classroom||'Class not set')+' · '+record.status,'muted')
     );
 
+    const liveActions=element('div','','trial-live-actions');
+    const statusText=element('span',record.status==='Active'?'Open to assigned students':record.status==='Closed'?'Trial closed · records available':record.status==='Archived'?'Archived · hidden from students':'Draft · hidden from students','muted');liveActions.append(statusText);
+    if(record.status==='Draft')liveActions.append(button('Open trial to students',async()=>{if(!await ask('Open this trial to its assigned students? Released briefings and assigned records will become accessible.','Open trial'))return;await request('/api/cases/'+caseId,'PUT',{status:'Active'});await openCase(caseId,'Overview');}));
+    if(record.status==='Active')liveActions.append(button('Trial status & closing',()=>showSection('Settings')));
+    casePage.append(liveActions);
     const caseNavigation = element('nav', '', 'registry-nav case-navigation');caseNavigation.setAttribute('aria-label','Trial sections');
     const caseWorkspace = element('div', '', 'registry-page');
 
@@ -131,12 +131,9 @@ async function openCase(caseId, initialSection = 'Overview') {
         rememberChiefView({page:'Cases',caseId,section:name});
         caseWorkspace.replaceChildren();
 
-        for (const item of caseNavigation.children) {
-            item.classList.toggle(
-                'active',
-                item.dataset.section === name
-            );
-        }
+        for (const item of caseNavigation.querySelectorAll('button[data-section]')) {const selected=item.dataset.section===name;item.classList.toggle('active',selected);item.setAttribute('aria-current',selected?'page':'false');}
+        extraSections.open=extraSections.contains(caseNavigation.querySelector('button.active'));
+        extraSections.querySelector('summary').classList.toggle('active',extraSections.open);
 
         caseWorkspace.append(element('h3', name));if(['Characters','Teams','Templates'].includes(name))caseWorkspace.append(button('Back to Briefings',()=>showSection('Briefings')));
 
@@ -295,11 +292,13 @@ caseWorkspace.append(settingsPanel, button('Duplicate Case', () => caseForm(reco
             );
         }
     }
+    const extraSections=element('details','','nav-more');extraSections.append(element('summary','More trial tools'));const extraList=element('div','','nav-more-items');extraSections.append(extraList);
     for (const name of sections) {
-        const item = button(name, () => showSection(name));
+        const item = button(name==='Activities'?'Classwork':name==='Overview'?'Home':name, () => showSection(name));
         item.dataset.section = name;
-        caseNavigation.append(item);
+        (['Overview','Briefings','Evidence','Activities','Court Records'].includes(name)?caseNavigation:extraList).append(item);
     }
+    caseNavigation.append(extraSections);
 
     casePage.append(caseNavigation, caseWorkspace);
 
@@ -381,19 +380,16 @@ async function renderCases() {
     casePage.replaceChildren();
 
     casePage.append(
-        element('h2', 'Case Library'),
-        element('p', 'Office of the Chief Justice · Court Registry', 'muted'),
-        element(
-            'p',
-            'Organize related trials by topic. Each trial retains its own participants, files and release status.'
-        )
+        element('h2', 'My trials'),
+        element('p', 'Choose a trial to prepare your class or manage the courtroom.', 'muted')
     );
 
 casePage.append(button('+ Create New Case', () => caseForm()));
 
     const search=element('input');search.placeholder='Search cases by name, number, class or status';casePage.append(search);
     const result = await request('/api/cases');
-    const records = element('div', '', 'registry-cards');
+    const records = element('div', '', 'registry-cards trial-list');
+    const filter=element('select');filter.setAttribute('aria-label','Filter trials by status');for(const [v,label] of [['current','Current & upcoming'],['Active','Open trials'],['Draft','Draft trials'],['Closed','Completed trials'],['Archived','Archived trials'],['all','All trials']]){const opt=element('option',label);opt.value=v;filter.append(opt);}casePage.append(element('label','Show trials'),filter);
     const summary = element('div', '', 'case-stats');
     for (const [count,label] of [[result.cases.length,'Total cases'],[(await request('/api/admin/characters')).characters.length,'Registered characters']]) {
         const cell=element('div');cell.append(element('strong',String(count)),element('small',label));summary.append(cell);
@@ -410,7 +406,7 @@ casePage.append(button('+ Create New Case', () => caseForm()));
     for (const record of [...result.cases].sort((a,b)=>(a.libraryTopic||'').localeCompare(b.libraryTopic||'')||(a.trialNumber||0)-(b.trialNumber||0))) {
         const topic=record.libraryTopic||'Ungrouped trials';
         if(!grouped.has(topic)){const group=element('section');group.append(element('h3',topic));records.append(group);grouped.set(topic,group);}
-        const card = element('div', '', 'registry-record case-tile');
+        const card = element('div', '', 'registry-record case-tile');card.dataset.status=record.status;
 
         card.append(
             element('div', record.id+' · '+record.status,'case-kicker'),
@@ -420,11 +416,10 @@ casePage.append(button('+ Create New Case', () => caseForm()));
                 'p',
                 'Class: ' + (record.classroom || 'Unassigned')
             ),
-            element('p', record.description || 'No description')
+            (()=>{const desc=element('details','','trial-description');desc.append(element('summary','Case description'),element('p',record.description||'No description'));return desc;})()
         );
 
-const counts=await Promise.all([request('/api/cases/'+record.id+'/participants'),request('/api/registry/documents?caseId='+record.id),request('/api/cases/'+record.id+'/notes')]);
-const stats=element('div','','case-stats');for(const [n,label] of [[Object.keys(counts[0].records).length,'Characters'],[counts[1].documents.length,'Documents'],[Object.values(counts[2].records).filter(a=>Array.isArray(a)&&a.length).length,'Notebooks']]){const cell=element('div');cell.append(element('strong',String(n)),element('small',label));stats.append(cell);}card.append(stats);
+const stats=element('details','','trial-description');stats.append(element('summary','Trial counts'));let loaded=false;stats.addEventListener('toggle',async()=>{if(!stats.open||loaded)return;loaded=true;try{const counts=await Promise.all([request('/api/cases/'+record.id+'/participants'),request('/api/registry/documents?caseId='+record.id),request('/api/cases/'+record.id+'/notes')]);const line=element('p',Object.keys(counts[0].records).length+' characters · '+counts[1].documents.length+' documents · '+Object.values(counts[2].records).filter(a=>Array.isArray(a)&&a.length).length+' notebooks');stats.append(line);}catch(e){loaded=false;stats.append(element('p','Counts unavailable. Reopen to retry.'));}});card.append(stats);
 card.append(
     button('Open Case', async () => {
         await openCase(record.id);
@@ -433,8 +428,9 @@ card.append(
 
         grouped.get(topic).append(card);
     }
-    search.addEventListener('input',()=>{const q=search.value.toLowerCase();for(const [topic,group] of grouped){for(const card of group.querySelectorAll('.case-tile'))card.hidden=!(topic+' '+card.textContent).toLowerCase().includes(q);group.hidden=!Array.from(group.querySelectorAll('.case-tile')).some(card=>!card.hidden);}});
-    casePage.append(records);
+    const empty=element('p','No trials match this filter. Choose another status or clear your search.','muted');
+    function applyFilter(){const q=search.value.toLowerCase(),v=filter.value;let any=false;for(const [topic,group] of grouped){for(const card of group.querySelectorAll('.case-tile'))card.hidden=!(topic+' '+card.textContent).toLowerCase().includes(q)||!(v==='all'||(v==='current'?['Active','Draft'].includes(card.dataset.status):card.dataset.status===v));group.hidden=!Array.from(group.querySelectorAll('.case-tile')).some(card=>!card.hidden);if(!group.hidden)any=true;}empty.hidden=any;}
+    search.addEventListener('input',applyFilter);filter.addEventListener('change',applyFilter);if(!result.cases.some(c=>['Draft','Active'].includes(c.status)))filter.value='all';casePage.append(records,empty);applyFilter();
 }
 
     async function navigate(name) {
@@ -443,12 +439,8 @@ card.append(
             page.hidden = key !== name;
         }
 
-        for (const item of navigation.children) {
-            item.classList.toggle(
-                'active',
-                item.dataset.page === name
-            );
-        }
+        for (const item of navigation.querySelectorAll('button[data-page]')) {const selected=item.dataset.page===name;item.classList.toggle('active',selected);item.setAttribute('aria-current',selected?'page':'false');}
+        moreTools.open=moreTools.contains(navigation.querySelector('button.active'));moreTools.querySelector('summary').classList.toggle('active',moreTools.open);
         
         if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
         if (name === 'Cases') await renderCases();
@@ -458,11 +450,13 @@ card.append(
         if(name==='Briefings')await renderTemplateLibrary();
     }
 
+    const moreTools=element('details','','nav-more');moreTools.append(element('summary','Library & settings'));const moreList=element('div','','nav-more-items');moreTools.append(moreList);
     for (const name of Object.keys(pages)) {
-        const item = button(name, () => navigate(name));
+        const item = button(name==='Cases'?'Trials':name==='Briefings'?'Script library':name==='Court Files'?'Document library':name, () => navigate(name));
         item.dataset.page = name;
-        navigation.append(item);
+        (['Cases','Characters'].includes(name)?navigation:moreList).append(item);
     }
+    navigation.append(moreTools);
 
     const creation = element('section');
     creation.hidden = true;

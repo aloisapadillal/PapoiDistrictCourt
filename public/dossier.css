@@ -600,3 +600,17 @@ html[data-theme] body .trial-list .case-tile>p{margin:2px 0}
  html[data-theme] body .trial-live-actions button{width:100%}
 }
 }
+
+/* Minimal jury notebook and courtroom staff submission workspace. */
+@media screen{
+html[data-theme] body .juror-workspace{max-width:760px;margin:12px auto}
+html[data-theme] body .juror-workspace .juror-field{padding:16px;margin:12px 0;min-height:0}
+html[data-theme] body .juror-field label{font-size:16px;margin:0 0 8px;color:var(--ui-heading)}
+html[data-theme] body .juror-field textarea,html[data-theme] body .juror-field select{margin:0;width:100%;font-size:16px}
+html[data-theme] body .juror-guide{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+html[data-theme] body .juror-guide summary{cursor:pointer;font-weight:600}
+html[data-theme] body .juror-guide li{margin:8px 0;line-height:1.5}
+html[data-theme] body .juror-actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+html[data-theme] body .juror-actions button:last-child,html[data-theme] body .juror-field button{background:var(--ui-action)!important;color:var(--ui-action-text)!important;border-color:var(--ui-action)!important;min-height:44px}
+@media(max-width:600px){html[data-theme] body .juror-actions button{width:100%}}
+}

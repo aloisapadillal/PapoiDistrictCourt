@@ -1,4 +1,4 @@
-const {getCase,caseFolder,readJSON} = require('./cases');
+const {getCase,caseFolder,readJSON,writeJSON} = require('./cases');
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -260,6 +260,58 @@ async function handleRegistry(req, res, url, helpers) {
 
         if (scope && session.role==='faculty' && !['Active','Closed'].includes(getCase(scope)?.status)) throw new Error('Case unavailable');
         if (scope && !getCase(scope)) throw new Error('Case not found');
+        // Import the verified six-page Trial 1 packet using an explicit Chief Justice action.
+        // No evidence bytes or personal credentials are embedded in source control.
+        if(method==='POST' && route==='masters' && url.searchParams.get('packet')==='trial1'){
+            if(!isJudge||scope!=='PDC-2026-004')throw Error('Trial 1 Chief Justice import only.');
+            const bytes=await readUpload(req);
+            const hash=crypto.createHash('sha256').update(bytes).digest('hex');
+            if(hash!=='f4a725415c6765c07717b976fd2476960fa2a26b88e5b1e058adf14e890d4631')throw Error('This is not the reviewed Trial 1 evidence packet. Use standard PDF upload for other files.');
+            const pdf=await PDFDocument.load(bytes);
+            if(pdf.getPageCount()!==6)throw Error('Expected the original six-page evidence packet.');
+            const db=readRegistry();
+            const existing=Object.values(db.masters).find(m=>m.caseId===scope&&m.importHash===hash);
+            if(existing){send(res,200,{master:existing,imported:0,alreadyImported:true});return true;}
+            const chars=getCharacters(),memberFile=path.join(caseFolder(scope),'participants.json'),members=readJSON(memberFile);
+            const eligible=id=>Object.hasOwn(chars,id)&&!chars[id].archived;
+            // Morales caregiver is an existing character; the Chief Justice confirms adding
+            // this recipient in the upload dialog. No new identity or credential is created.
+            const parent='PAR-001';
+            const addedParent=eligible(parent)&&!Object.hasOwn(members,parent);
+            if(addedParent)members[parent]={characterId:parent,teamId:null,joinedAt:new Date().toISOString()};
+            const briefings=readJSON(path.join(caseFolder(scope),'briefings.json'));
+            const lawyers=Object.keys(members).filter(id=>eligible(id)&&(/lawyer|attorney|counsel/i.test(chars[id].role||'')||briefings[id]?.designation==='Lawyer'));
+            if(!lawyers.length)throw Error('No eligible Trial 1 attorneys found.');
+            const school=Object.keys(members).filter(id=>eligible(id)&&/school principal|school admin|principal/i.test(chars[id].role||''));
+            const parties=['STU-001',parent,...school],core=[...lawyers,...parties];
+            const exhibits=[
+                ['T1-01 · Bullying discipline policy', [...core,'STU-002','STU-003','STU-004','STU-005','TCH-001']],
+                ['T1-02 · Policy notification emails', [...core,'STU-002','STU-003','STU-004','STU-005','TCH-001']],
+                ['T1-03 · Classroom concern and Rivera family correspondence', [...core,'STU-002','TCH-001']],
+                ['T1-04 · Suspension notice and Morales family correspondence', core],
+                ['T1-05 · Detention notification (recipient withheld)', core],
+                ['T1-06 · IT department data log review', core]
+            ];
+            const masterId=crypto.randomUUID(),createdAt=new Date().toISOString(),master={id:masterId,title:'PDC Evidence Packets — Trial 1',caseId:scope,pageCount:6,createdAt,importHash:hash};
+            const prepared=[];
+            for(const [index,[title,ids]] of exhibits.entries()){
+                const characterIds=[...new Set(ids)].filter(id=>eligible(id)&&Object.hasOwn(members,id));
+                const output=await PDFDocument.create();const [page]=await output.copyPages(pdf,[index]);output.addPage(page);
+                const id=crypto.randomUUID(),data=await output.save();
+                prepared.push({data,document:{id,title,category:'Evidence',caseId:scope,teamIds:[],masterId,pages:[index+1],characterIds,everyone:false,released:true,createdAt}});
+            }
+            // Write all generated files before registering them. Existing records are preserved.
+            fs.mkdirSync(MASTERS,{recursive:true,mode:0o700});fs.mkdirSync(DOCUMENTS,{recursive:true,mode:0o700});
+            const written=[];
+            try{
+                const masterFile=path.join(MASTERS,masterId+'.pdf');fs.writeFileSync(masterFile,bytes,{mode:0o600});written.push(masterFile);
+                for(const item of prepared){const file=path.join(DOCUMENTS,item.document.id+'.pdf');fs.writeFileSync(file,item.data,{mode:0o600});written.push(file);db.documents[item.document.id]=item.document;}
+                db.masters[masterId]=master;saveRegistry(db);
+                if(addedParent)writeJSON(memberFile,members);
+            }catch(e){for(const file of written)fs.rmSync(file,{force:true});throw e;}
+            send(res,201,{master,imported:prepared.length,addedParent,documents:prepared.map(x=>x.document)});return true;
+        }
+
         // UPLOAD MASTER PDF
 
         if (method === 'POST' && route === 'masters') {

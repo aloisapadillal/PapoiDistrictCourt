@@ -14,11 +14,31 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(id==='briefing-templates'){
  if(!judge)return fail(403,'Restricted action');
  const records=library();
+ // Older records remain valid; explicit copies with matching original titles are grouped.
+ for(const t of Object.values(records)){
+  if(t.familyId)continue;
+  const originalTitle=t.title.replace(/(?:\s*\(copy\))+$/i,'');
+  const original=originalTitle!==t.title?Object.values(records).find(v=>v.id!==t.id&&v.title===originalTitle):null;
+  t.familyId=original?.familyId||original?.id||t.id;
+  t.familyTitle=original?.familyTitle||original?.title||t.title;
+  t.versionName=original?'Copy':'Original';
+ }
  if(req.method==='GET'){send(res,200,{records:Object.values(records)});return true;}
  const b=await body(req);
+ let saved=null;
  if(req.method==='DELETE'){if(!Object.hasOwn(records,section)||b.confirm!==section)return fail(400,'Confirmation required');delete records[section];}
- else if(['POST','PUT'].includes(req.method)){const key=req.method==='POST'?crypto.randomUUID():section;if(req.method==='PUT'&&!Object.hasOwn(records,key))return fail(404,'Template unavailable');const title=String(b.title||'').trim(),content=String(b.content||'').trim();if(!title||title.length>150||!content||content.length>20000)return fail(400,'Invalid template');records[key]={id:key,title,content};}else return fail(405,'Unsupported method');
- writeJSON(templateFile,records);send(res,200,{ok:true});return true;
+ else if(['POST','PUT'].includes(req.method)){
+  const creating=req.method==='POST',key=creating?crypto.randomUUID():section,old=Object.hasOwn(records,key)?records[key]:null;
+  if(!creating&&!old)return fail(404,'Template unavailable');
+  const source=creating&&b.sourceId?Object.hasOwn(records,b.sourceId)?records[b.sourceId]:null:null;
+  if(creating&&b.sourceId&&!source)return fail(404,'Source version unavailable');
+  const title=String(b.title||'').trim(),content=String(b.content||'').trim(),versionName=String(b.versionName||old?.versionName||(source?'New version':'Original')).trim();
+  if(!title||title.length>150||!content||content.length>20000||!versionName||versionName.length>80)return fail(400,'Invalid template or version name');
+  const familyId=old?.familyId||source?.familyId||key,familyTitle=old?.familyTitle||source?.familyTitle||title;
+  if(Object.values(records).some(v=>v.id!==key&&v.familyId===familyId&&v.versionName?.toLowerCase()===versionName.toLowerCase()))return fail(409,'Choose a distinct name for this version');
+  saved=records[key]={id:key,title,content,familyId,familyTitle,versionName};
+ }else return fail(405,'Unsupported method');
+ writeJSON(templateFile,records);send(res,200,{ok:true,record:saved});return true;
  }
  if(id==='question-bank'){
  if(!judge)return fail(403,'Restricted action');
@@ -75,7 +95,7 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  if(req.method==='GET'){send(res,200,{records:judge?Object.values(records):staff?[]:Object.values(records).filter(visible).map(({characterIds,...a})=>a),drafts:judge?Object.values(drafts):staff?[]:Object.values(drafts).filter(d=>d.characterId===s.id&&records[d.assignmentId]&&visible(records[d.assignmentId]))});return true;}
  const b=await body(req);
  if(judge){
- if(req.method==='POST'){const t=library()[b.templateId],characterIds=Array.isArray(b.characterIds)?[...new Set(b.characterIds)]:[];if(!Object.hasOwn(library(),b.templateId)||!characterIds.length||characterIds.some(x=>!Object.hasOwn(members,x)))return fail(400,'Select template and valid recipients');const key=crypto.randomUUID();records[key]={id:key,title:t.title,content:t.content,characterIds,released:b.released===true};}
+ if(req.method==='POST'){const t=library()[b.templateId],characterIds=Array.isArray(b.characterIds)?[...new Set(b.characterIds)]:[];if(!Object.hasOwn(library(),b.templateId)||!characterIds.length||characterIds.some(x=>!Object.hasOwn(members,x)))return fail(400,'Select template and valid recipients');const key=crypto.randomUUID();records[key]={id:key,title:t.versionName&&t.versionName!=='Original'?t.title+' · '+t.versionName:t.title,content:t.content,characterIds,released:b.released===true};}
  else if(req.method==='PUT'&&Object.hasOwn(records,noteId)){records[noteId].released=b.released===true;}
  else if(req.method==='DELETE'&&Object.hasOwn(records,noteId)&&b.confirm===noteId){delete records[noteId];}else return fail(400,'Invalid assignment action');
  writeJSON(file('template-assignments'),records);send(res,200,{ok:true});return true;

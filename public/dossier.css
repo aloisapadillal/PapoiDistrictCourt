@@ -677,3 +677,16 @@ html[data-theme] body #dashboard .dossier-panel{scroll-margin-top:12px}
 @media(max-width:700px){html[data-theme] body #dashboard .student-task-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){html[data-theme] body #dashboard .student-task-grid{grid-template-columns:1fr}}
 }
+
+/* Notebook: compact author line, generous writing surface. */
+@media screen{
+html[data-theme] body #dashboard .notebook-compose{display:grid;gap:12px;margin:12px 0 24px}
+html[data-theme] body #dashboard .notebook-compose label{display:block;margin:0;font-size:14px;font-weight:600}
+html[data-theme] body #dashboard .notebook-compose input{display:block;width:100%;height:42px;padding:8px 12px;margin:6px 0 0;font-size:16px;box-sizing:border-box}
+html[data-theme] body #dashboard .notebook-compose textarea{display:block;width:100%;min-height:320px;padding:14px;margin:6px 0 0;line-height:1.6;font-size:16px;resize:vertical;box-sizing:border-box}
+html[data-theme] body #dashboard .notebook-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+html[data-theme] body #dashboard .notebook-actions button{margin:0!important;min-height:44px}
+html[data-theme] body #dashboard .notebook-note-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+html[data-theme] body #dashboard .notebook-saved-note{padding:16px;min-height:0}
+@media(max-width:600px){html[data-theme] body #dashboard .notebook-compose textarea{min-height:260px}}
+}

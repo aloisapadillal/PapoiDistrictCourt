@@ -649,3 +649,16 @@ html[data-theme] body #admin .template-library-actions button{margin:0!important
 html[data-theme] body #admin .template-inline-editor{margin:16px 0 0;padding:16px;scroll-margin-top:16px;background:var(--ui-bg)!important;border:1px solid var(--border);border-radius:8px}
 html[data-theme] body #admin .template-inline-editor textarea{width:100%;min-height:250px;resize:vertical;font-size:16px;line-height:1.55}
 }
+
+/* View-first Script Library: one entry per template family. */
+@media screen{
+html[data-theme] body #admin .template-family-card{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:0;padding:16px}
+html[data-theme] body #admin .template-family-card h3{margin:0 0 5px}
+html[data-theme] body #admin .template-family-card>button{margin:0!important;min-height:44px;min-width:76px}
+html[data-theme] body #admin .template-version-header{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0}
+html[data-theme] body #admin .template-version-header select{width:auto;min-width:min(100%,200px);max-width:100%;margin:0}
+html[data-theme] body #admin .template-version-header label,html[data-theme] body #admin .template-version-header p{margin:0}
+html[data-theme] body #admin .template-reading-view{background:var(--panel)!important;padding:20px;margin:12px 0;border-radius:8px}
+html[data-theme] body #admin .template-reading-view .template-preview-text{padding:16px 0 0;font-size:16px;line-height:1.75}
+@media(max-width:480px){html[data-theme] body #admin .template-version-header{display:grid;grid-template-columns:1fr}html[data-theme] body #admin .template-version-header select{width:100%}html[data-theme] body #admin .template-reading-view{padding:14px}}
+}

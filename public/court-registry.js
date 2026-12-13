@@ -819,7 +819,7 @@ card.append(
             element('h2', caseId ? section : 'Court Files · Template Library'),
             element(
                 'p',
-                'Upload reusable court templates or ID badges as master PDFs. Templates stay private until imported into a trial.',
+                caseId ? 'Upload a master PDF (up to 50 MB), select exhibit pages, and assign them to individual characters or teams. Available evidence stays private to recipients unless they present it or you select all participants.' : 'Upload reusable court templates or ID badges as master PDFs (up to 50 MB). Templates stay private until imported into a trial.',
                 'muted'
             )
         );
@@ -838,6 +838,7 @@ card.append(
                 const file = upload.files[0];
 
                 if (!file) throw new Error('Select a PDF first.');
+                if (file.size > 50*1024*1024) throw new Error('PDF exceeds 50 MB. Split or compress it before uploading.');
 
                 const response = await fetch(
                     '/api/registry/masters?title=' +
@@ -931,6 +932,8 @@ button('Delete master PDF', async () => {
             panel.append(
                 element('h3', doc.title),
                 element('p', doc.category),
+                ...(doc.category==='Evidence' && caseId ? [element('p',doc.presentedAt?'Presented by '+doc.presentedBy+' · '+new Date(doc.presentedAt).toLocaleString():doc.released?(doc.everyone?'Available to all participants':'Available to assigned recipients; not presented'):'Locked'),
+                ...(doc.presentedAt?[button('Withdraw presentation',async()=>{if(!await ask('Withdraw this evidence from the court? Assigned recipients can still access it.'))return;await request('/api/registry/documents/'+doc.id,'PUT',{withdrawPresentation:true});await renderEvidence(target,caseId,section);})]:[])]:[]),
                 element('p', 'Source pages: ' + doc.pages.join(', ')),
                 element(
                     'p',
@@ -942,7 +945,7 @@ button('Delete master PDF', async () => {
                 documentLink(doc),
                 ...(!caseId&&doc.category!=='ID Badge'?[]:[button('Edit recipients',()=>editRecipients(doc,panel,target,caseId,section)),
                 button(
-                    doc.released ? 'Lock document' : 'Release document',
+                    doc.released ? 'Lock document' : (doc.category==='Evidence'?'Make available to recipients':'Release document'),
                     async () => {
                         await request(
                             '/api/registry/documents/' + doc.id,
@@ -1284,7 +1287,8 @@ async function buildPageGallery(master, pagesInput, container) {
         }
 
         if(caseId)category.value=section==='Evidence'?'Evidence':'Court File';
-        const released = checkbox('Release immediately');
+        const released = checkbox('Make available to selected recipients immediately');
+        if(caseId){released.checked=category.value==='Evidence';form.append(element('p','For private evidence, select individual characters or teams and leave All case participants unchecked. Recipients can present their evidence during the trial.'));}
         if(!caseId){const sync=()=>{const badge=category.value==='ID Badge';for(const choice of choices){choice.input.disabled=!badge;if(!badge)choice.input.checked=false;}released.disabled=!badge;released.checked=badge;};category.addEventListener('change',sync);sync();}
 
         form.append(

@@ -690,3 +690,13 @@ html[data-theme] body #dashboard .notebook-note-header{display:flex;align-items:
 html[data-theme] body #dashboard .notebook-saved-note{padding:16px;min-height:0}
 @media(max-width:600px){html[data-theme] body #dashboard .notebook-compose textarea{min-height:260px}}
 }
+
+/* Dashboard card layout, independent of theme and legacy button layout. */
+#dashboard .student-quick-actions.student-task-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;margin:18px 0 26px!important}
+#dashboard .student-task-grid>button.student-task-tile{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:7px!important;min-height:132px!important;height:auto!important;padding:18px!important;width:100%!important;text-align:left!important;white-space:normal!important;background:var(--panel,#33312e)!important;color:var(--ui-text,#ece6d9)!important;border:1px solid var(--border,#555b50)!important;border-radius:12px!important}
+#dashboard .student-task-grid .student-task-icon{display:block!important;flex-shrink:0;color:var(--ui-heading,#aabfaf);margin-bottom:3px}
+#dashboard .student-task-grid .student-task-title{display:block!important;font-size:16px!important;line-height:1.3!important;color:var(--ui-heading,#aabfaf)}
+#dashboard .student-task-grid .student-task-description{display:block!important;font-size:13px!important;font-weight:400!important;line-height:1.4!important;color:var(--ui-text,#ece6d9)}
+#dashboard .student-task-grid>button.student-task-tile:hover,#dashboard .student-task-grid>button.student-task-tile:focus-visible{border-color:var(--ui-action,#a6496c)!important}
+@media(max-width:480px){#dashboard .student-task-grid>button.student-task-tile{padding:12px!important;min-height:125px!important}}
+@media(max-width:340px){#dashboard .student-quick-actions.student-task-grid{grid-template-columns:1fr!important}}

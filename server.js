@@ -284,4 +284,4 @@ if (
 }
   return send(res,404,{error:'Not found'});
  }catch(e){console.error('Request error:',e.message);return send(res,400,{error:'Invalid request'});}
-}));storage.init().then(()=>server.listen(PORT,HOST,()=>console.log(`Papoi portal: http://${HOST}:${PORT}`))).catch(e=>{console.error('Startup storage failure:',e.message);process.exit(1);});
+}));storage.init().then(()=>server.listen(PORT,HOST,()=>{console.log(`Papoi portal: http://${HOST}:${PORT}`);if(production)require('./readiness-audit').run(read(CHAR),valid).then(result=>console.log('PDC_READINESS '+JSON.stringify(result))).catch(()=>console.error('PDC_READINESS audit failed'));})).catch(e=>{console.error('Startup storage failure:',e.message);process.exit(1);});

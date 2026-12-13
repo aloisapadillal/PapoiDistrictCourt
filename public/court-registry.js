@@ -901,6 +901,18 @@ card.append(
             })
         );
 
+        if(caseId==='PDC-2026-004'&&section==='Evidence'){
+            const guided=element('section','','detail');guided.append(element('h3','Prepared Trial 1 evidence packet'),element('p','Choose the original six-page PDC Evidence Packets.pdf above, then import all six exhibits with their prepared private assignments. Other PDFs use the regular Upload PDF button.','muted'));
+            guided.append(button('Import & assign Trial 1 packet',async()=>{
+                const file=upload.files[0];if(!file)throw Error('Choose the original PDC Evidence Packets.pdf first.');
+                if(!await ask('Import all six exhibits privately to Trial 1 attorneys, Casey, Elena Morales, school principal characters, and relevant student and teacher witnesses? Elena Morales will be added to this trial if not already assigned. No evidence will be made public.','Import packet'))return;
+                uploadStatus.textContent='Importing and assigning exhibits…';
+                const response=await fetch('/api/registry/masters?caseId='+encodeURIComponent(caseId)+'&packet=trial1',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/pdf'},body:file});
+                const result=await response.json();if(!response.ok){uploadStatus.textContent=result.error||'Import failed';throw Error(uploadStatus.textContent);}
+                alert(result.alreadyImported?'This packet has already been imported. No duplicates were created.':result.imported+' exhibits imported and assigned privately.');
+                await renderEvidence(target,caseId,section);
+            }));target.append(guided);
+        }
         const masters = await request('/api/registry/masters?caseId='+encodeURIComponent(caseId));
 
         target.append(element('h3', '2. Select pages from uploaded PDFs'));

@@ -15,11 +15,13 @@
         const node = element('button', text);
         node.type = 'button';
         node.addEventListener('click', async () => {
+            if(node.disabled)return;
+            node.disabled=true;node.setAttribute('aria-busy','true');
             try {
                 await action();
             } catch (error) {
                 alert(error.message);
-            }
+            } finally {node.disabled=false;node.removeAttribute('aria-busy');}
         });
         return node;
     }
@@ -116,15 +118,13 @@ async function openCase(caseId, initialSection = 'Overview') {
         )
     );
 
-    const caseNavigation = element('nav', '', 'registry-nav');
+    const caseNavigation = element('nav', '', 'registry-nav case-navigation');caseNavigation.setAttribute('aria-label','Trial sections');
     const caseWorkspace = element('div', '', 'registry-page');
 
     const sections = [
         'Overview',
-        'Briefings',
-        'Court Records',
-        'Notebooks',
-        'Shared Information', 'Activities', 'Submissions', 'Settings', 'Final Resolution'
+        'Briefings', 'Evidence', 'Court Records', 'Activities',
+        'Notebooks', 'Shared Information', 'Submissions', 'Final Resolution', 'Settings'
     ];
 
     async function showSection(name) {
@@ -147,13 +147,15 @@ async function openCase(caseId, initialSection = 'Overview') {
                     record.description || 'No description'
                 )
             );
+            const shortcuts=element('div','','trial-shortcuts');
+            for(const [label,desc,section] of [['Upload & assign evidence','Add PDF exhibits and choose who can see them.','Evidence'],['Prepare briefings','Edit roles, teams, instructions and templates.','Briefings'],['Manage participants','Choose the characters in this trial.','Characters'],['Assign classwork','Prepare activities and review submissions.','Activities'],['View court records','Access case documents and written records.','Court Records'],['Trial settings','Open, close or edit this trial.','Settings']]){const card=button('',()=>showSection(section));card.className='trial-shortcut';card.append(element('strong',label),element('span',desc));shortcuts.append(card);}caseWorkspace.append(shortcuts);
         
 } else if (['Characters','Teams','Briefings'].includes(name)) {
     if(name==='Briefings'){if(caseId==='PDC-2026-004'){const g=await request('/api/dossier/'+caseId+'/legal-precedent');const card=element('details','','detail');card.append(element('summary',g.title+' · Lawyers and judges only'),element('div',g.content,'preserve'));caseWorkspace.append(card);}const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')),button('Templates',()=>showSection('Templates')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
  } else if(name==='Templates'){await renderTrialTemplates(caseWorkspace,caseId); 
-} else if (name === 'Court Records') {
-    await window.renderInteractiveAdmin(caseWorkspace,record.id,name);
+} else if (name === 'Court Records' || name === 'Evidence') {
     const pdfPanel=element('div');caseWorkspace.append(pdfPanel);await renderEvidence(pdfPanel,record.id,name);
+    const written=element('details','','detail');written.append(element('summary',name==='Evidence'?'Written evidence (optional)':'Written court records (optional)'));caseWorkspace.append(written);await window.renderInteractiveAdmin(written,record.id,name);
 } else if (name === 'Notebooks' || name === 'Credentials') {
     const {records:members}=await request('/api/cases/'+record.id+'/participants');
     const {characters}=await request('/api/admin/characters');const roster=characters.filter(c=>members[c.characterId]);
@@ -426,7 +428,7 @@ const stats=element('div','','case-stats');for(const [n,label] of [[Object.keys(
 card.append(
     button('Open Case', async () => {
         await openCase(record.id);
-    })
+    }),button('Evidence',()=>openCase(record.id,'Evidence'))
 );
 
         grouped.get(topic).append(card);
@@ -814,7 +816,7 @@ card.append(
         display();
     }
 
-    async function renderEvidence(target = evidence, caseId = '', section = '') {
+    async function renderEvidence(target = evidence, caseId = '', section = '', newMasterId = '') {
         target.replaceChildren(
             element('h2', caseId ? section : 'Court Files · Template Library'),
             element(
@@ -831,15 +833,17 @@ card.append(
         const title = element('input');
         title.placeholder = 'Master case file title';
 
-        target.append(
-            title,
-            upload,
-            button('Upload master PDF', async () => {
+        const uploadPanel=element('section','','evidence-upload');const uploadStatus=element('p','','muted');uploadStatus.setAttribute('role','status');
+        upload.addEventListener('change',()=>{const f=upload.files[0];if(f){if(!title.value)title.value=f.name.replace(/\.pdf$/i,'');uploadStatus.textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' MB';}});
+        target.append(uploadPanel);uploadPanel.append(element('h3','1. Upload PDF'),element('label','Document name (optional)'),title,element('label','Choose PDF · maximum 50 MB'),upload,uploadStatus,
+            button('Upload PDF', async () => {
                 const file = upload.files[0];
 
                 if (!file) throw new Error('Select a PDF first.');
                 if (file.size > 50*1024*1024) throw new Error('PDF exceeds 50 MB. Split or compress it before uploading.');
 
+                uploadStatus.textContent='Uploading PDF…';
+                try {
                 const response = await fetch(
                     '/api/registry/masters?title=' +
                     encodeURIComponent(title.value || file.name) + '&caseId=' + encodeURIComponent(caseId),
@@ -859,13 +863,16 @@ card.append(
                     throw new Error(result.error || 'Upload failed');
                 }
 
-                await renderEvidence(target,caseId,section);
+                await renderEvidence(target,caseId,section,result.master.id);
+                }catch(e){uploadStatus.textContent='Upload failed: '+e.message;throw e;}
             })
         );
 
         const masters = await request('/api/registry/masters?caseId='+encodeURIComponent(caseId));
 
-        target.append(element('h3', 'Master case files'));
+        target.append(element('h3', '2. Select pages from uploaded PDFs'));
+        if(!masters.masters.length)target.append(element('p','No PDFs uploaded yet. Choose a PDF above to get started.','muted'));
+        let newlyUploaded=null;
 
         for (const master of masters.masters) {
             const panel = element('div', '', 'detail');
@@ -880,7 +887,7 @@ card.append(
                 element('p', master.pageCount + ' pages'),
                 link,
                 
-button('Select and assign pages', () =>
+button('Assign pages', () =>
     assignmentForm(master, panel, target, caseId, section)
 ),
 
@@ -912,10 +919,10 @@ button('Delete master PDF', async () => {
 })
             );
 
-            target.append(panel);
+            target.append(panel);if(master.id===newMasterId)newlyUploaded={master,panel};
         }
 
-        target.append(element('h3', 'Assigned documents'));
+        target.append(element('h3', '3. Assigned documents'));
 
         const result = await request('/api/registry/documents?caseId='+encodeURIComponent(caseId));
 
@@ -924,9 +931,11 @@ button('Delete master PDF', async () => {
  const global=element('option','Court Files · Template Library');global.value='';source.append(global);for(const c of cases.filter(c=>c.id!==caseId)){const o=element('option',c.title);o.value=c.id;source.append(o);}
  async function load(){docs.replaceChildren();const r=await request('/api/registry/documents?caseId='+encodeURIComponent(source.value));for(const d of r.documents.filter(d=>d.category!=='ID Badge')){const o=element('option',d.title);o.value=d.id;docs.append(o);}}
  source.addEventListener('change',()=>load().catch(e=>alert(e.message))); await load();
- target.append(element('h3','Import a document (locked, no recipients)'),source,docs,button('Import selected PDF',async()=>{if(!docs.value)return;await request('/api/registry/import?caseId='+encodeURIComponent(caseId),'POST',{id:docs.value});await renderEvidence(target,caseId,section);}));
+ const importer=element('details','','detail');importer.append(element('summary','Import existing document (optional)'),source,docs,button('Import selected PDF',async()=>{if(!docs.value)return;await request('/api/registry/import?caseId='+encodeURIComponent(caseId),'POST',{id:docs.value});await renderEvidence(target,caseId,section);}));target.append(importer);
  }
- for (const doc of result.documents.filter(d=>true && (!caseId || d.category!=='ID Badge'))) {
+ const searchDocs=element('input');searchDocs.placeholder='Search assigned exhibits or documents';searchDocs.setAttribute('aria-label','Search assigned documents');target.append(searchDocs);const docList=element('div');target.append(docList);
+ const visibleDocs=result.documents.filter(d=>!caseId || (section==='Evidence'?d.category==='Evidence':d.category!=='ID Badge'));if(!visibleDocs.length)docList.append(element('p','No documents assigned yet. Select pages from an uploaded PDF.','muted'));
+ for (const doc of visibleDocs) {
             const panel = element('div', '', 'detail');
 
             panel.append(
@@ -969,8 +978,10 @@ button('Delete master PDF', async () => {
                 })
             );
 
-            target.append(panel);
+            docList.append(panel);
         }
+        searchDocs.addEventListener('input',()=>{for(const panel of docList.children)panel.hidden=!panel.textContent.toLowerCase().includes(searchDocs.value.toLowerCase());});
+        if(newlyUploaded){newlyUploaded.panel.prepend(element('p','PDF uploaded successfully. Select pages and recipients below.','muted'));await assignmentForm(newlyUploaded.master,newlyUploaded.panel,target,caseId,section);}
     }
 
 async function buildPageGallery(master, pagesInput, container) {
@@ -1145,6 +1156,7 @@ async function buildPageGallery(master, pagesInput, container) {
                 pdf.numPages + ' pages selected';
         });
 
+        pagesInput.dispatchEvent(new Event('input'));
         for (let n = 1; n <= pdf.numPages; n++) {
             const wrapper = element(
                 'div',
@@ -1163,7 +1175,7 @@ async function buildPageGallery(master, pagesInput, container) {
             });
 
             card.className = 'pdf-page-card';
-            card.setAttribute('aria-pressed', 'false');
+            card.setAttribute('aria-pressed', String(selected.has(n)));card.classList.toggle('selected',selected.has(n));
 
             const canvas = element('canvas');
 
@@ -1224,10 +1236,12 @@ async function buildPageGallery(master, pagesInput, container) {
         const form = element('div', '', 'assignment-form');
 
         const title = element('input');
-        title.placeholder = 'Document title';
+        title.placeholder = 'e.g. C-01 · School policy';
+        if(master.pageCount===1)title.value=master.title;
 
         const pages = element('input');
         pages.placeholder = 'Pages: e.g. 1, 5-8, 12';
+        if(master.pageCount===1)pages.value='1';
 
         const category = element('select');
 
@@ -1253,7 +1267,7 @@ async function buildPageGallery(master, pagesInput, container) {
             pages,
             element('label', 'Document category'),
             category,
-            element('h3', 'Assign to characters')
+            element('h3', 'Choose recipients')
         );
 
         const result = await request('/api/admin/characters');
@@ -1273,6 +1287,7 @@ async function buildPageGallery(master, pagesInput, container) {
         const teamChoices = Object.entries(teams).map(([id,t])=>({id,input:checkbox('Team: '+t.name)}));
         const everyone = caseId ? checkbox('All case participants') : {checked:false};
 
+        const recipientSearch=element('input');recipientSearch.placeholder='Search characters by name or ID';recipientSearch.setAttribute('aria-label','Search recipients');form.append(recipientSearch);
         for (const character of result.characters) {
             if (character.archived || (caseId && !members[character.characterId])) continue;
 
@@ -1286,13 +1301,15 @@ async function buildPageGallery(master, pagesInput, container) {
             });
         }
 
+        recipientSearch.addEventListener('input',()=>{for(const choice of choices)choice.input.closest('label').hidden=!choice.input.closest('label').textContent.toLowerCase().includes(recipientSearch.value.toLowerCase());});
         if(caseId)category.value=section==='Evidence'?'Evidence':'Court File';
         const released = checkbox('Make available to selected recipients immediately');
         if(caseId){released.checked=category.value==='Evidence';form.append(element('p','For private evidence, select individual characters or teams and leave All case participants unchecked. Recipients can present their evidence during the trial.'));}
         if(!caseId){const sync=()=>{const badge=category.value==='ID Badge';for(const choice of choices){choice.input.disabled=!badge;if(!badge)choice.input.checked=false;}released.disabled=!badge;released.checked=badge;};category.addEventListener('change',sync);sync();}
 
         form.append(
-            button('Save assigned document', async () => {
+            button('Save assignment', async () => {
+                if(!title.value.trim())throw Error('Enter a document title.');if(!pages.value.trim())throw Error('Select at least one PDF page.');
                 await request('/api/registry/documents', 'POST', {
                     masterId: master.id,
                     title: title.value,
@@ -1307,17 +1324,17 @@ async function buildPageGallery(master, pagesInput, container) {
                 });
 
                 await renderEvidence(target,caseId,section);
-            })
+            }),button('Cancel',()=>form.remove())
         );
 
-        panel.append(form);
-        await buildPageGallery(master, pages, form);
+        panel.append(form);form.scrollIntoView({block:'start'});
+        const visual=element('details','','page-preview-options');visual.append(element('summary','Visual page selector (optional)'));form.append(visual);visual.addEventListener('toggle',()=>{if(visual.open&&!visual.dataset.loaded){visual.dataset.loaded='yes';buildPageGallery(master,pages,visual).catch(e=>visual.append(element('p',e.message)));}});
     }
 
     window.openCourtCases = async () => {
         let saved={};try{saved=JSON.parse(sessionStorage.getItem('papoi.chief.view')||'{}')||{};}catch{}
         const page=Object.hasOwn(pages,saved.page)?saved.page:'Cases';
-        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams','Templates'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
+        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Evidence','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams','Templates'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
     };
     if (!byId('admin').hidden) window.openCourtCases().catch(error=>casePage.append(element('p',error.message)));
 })();

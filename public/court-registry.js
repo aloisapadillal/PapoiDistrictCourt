@@ -922,7 +922,7 @@ card.append(
             element('h2', caseId ? section : 'Court Files · Template Library'),
             element(
                 'p',
-                caseId ? 'Upload a master PDF (up to 50 MB), select exhibit pages, and assign them to individual characters or teams. Available evidence stays private to recipients unless they present it or you select all participants.' : 'Upload reusable court templates or ID badges as master PDFs (up to 50 MB). Templates stay private until imported into a trial.',
+                caseId ? 'Upload a master PDF (up to 50 MB), select exhibit pages, and assign them to individual characters or teams. Available evidence stays private to recipients until an assigned lawyer presents it or you release it to all participants.' : 'Upload reusable court templates or ID badges as master PDFs (up to 50 MB). Templates stay private until imported into a trial.',
                 'muted'
             )
         );
@@ -1417,7 +1417,7 @@ async function buildPageGallery(master, pagesInput, container) {
         recipientSearch.addEventListener('input',()=>{for(const choice of choices)choice.input.closest('label').hidden=!choice.input.closest('label').textContent.toLowerCase().includes(recipientSearch.value.toLowerCase());});
         if(caseId)category.value=section==='Evidence'?'Evidence':'Court File';
         const released = checkbox('Make available to selected recipients immediately');
-        if(caseId){released.checked=category.value==='Evidence';form.append(element('p','For private evidence, select individual characters or teams and leave All case participants unchecked. Recipients can present their evidence during the trial.'));}
+        if(caseId){released.checked=category.value==='Evidence';form.append(element('p','For private evidence, select individual characters or teams and leave All case participants unchecked. Only assigned lawyers can present evidence during the trial.'));}
         if(!caseId){const sync=()=>{const badge=category.value==='ID Badge';for(const choice of choices){choice.input.disabled=!badge;if(!badge)choice.input.checked=false;}released.disabled=!badge;released.checked=badge;};category.addEventListener('change',sync);sync();}
 
         form.append(

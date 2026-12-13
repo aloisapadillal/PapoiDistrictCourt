@@ -125,6 +125,17 @@ function sendPDF(res, bytes, filename) {
     res.end(bytes);
 }
 
+function evidenceAssignment(document, session, members) {
+    if (document.category !== 'Evidence' || !document.caseId || !Object.hasOwn(members,session.id)) return false;
+    const direct = document.released === true && ((document.characterIds||[]).includes(session.id) || (document.teamIds||[]).includes(members[session.id].teamId));
+    const briefing = Object.values(readJSON(path.join(caseFolder(document.caseId),'assignments.json'))).some(a => (a.documentIds||[]).includes(document.id) && (a.characterIds||[]).includes(session.id) && (a.released===true || (a.releaseAt && Date.parse(a.releaseAt)<=Date.now())));
+    return direct || briefing;
+}
+function canPresent(document,session,characters) {
+    if(session.role!=='character'||!characters[session.id]||characters[session.id].archived||document.category!=='Evidence'||document.everyone||document.presentedAt||!document.caseId||getCase(document.caseId)?.status!=='Active') return false;
+    const members=readJSON(path.join(caseFolder(document.caseId),'participants.json'));
+    return evidenceAssignment(document,session,members);
+}
 function canAccess(document, session, characters) {
     if (session.role === 'judge') return true;
     if (session.role === 'faculty') return (!document.caseId && document.category==='ID Badge') || ['Active','Closed'].includes(getCase(document.caseId)?.status);
@@ -142,6 +153,7 @@ function canAccess(document, session, characters) {
         if (!record || !['Active','Closed'].includes(record.status)) return false;
         const members = readJSON(path.join(caseFolder(record.id),'participants.json'));
         if (!Object.hasOwn(members,session.id)) return false;
+        if(document.category==='Evidence' && document.presentedAt) return true;
         if(document.category!=='ID Badge' && Object.values(readJSON(path.join(caseFolder(record.id),'assignments.json'))).some(a=>(a.documentIds||[]).includes(document.id)&&(record.status==='Closed'||((a.released===true||(a.releaseAt&&Date.parse(a.releaseAt)<=Date.now()))&&(a.characterIds||[]).includes(session.id))))) return true;
         if (document.released && (document.teamIds || []).includes(members[session.id].teamId)) return true;
     } else if (document.category !== 'ID Badge' || document.everyone || document.characterIds.length!==1) return false;
@@ -191,6 +203,17 @@ async function handleRegistry(req, res, url, helpers) {
     const scoped = item => (item.caseId || '') === scope;
 
     try {
+        // Present only an assigned evidence PDF to participants in the same active case.
+        if (method === 'POST' && /^documents\/[0-9a-f-]{36}\/present$/.test(route) && session.role==='character') {
+            const id=route.split('/')[1],db=readRegistry(),document=db.documents[id];
+            if (!document || !canPresent(document,session,getCharacters())) {
+                send(res,403,{error:'Only assigned, available evidence in an active case can be presented.'});return true;
+            }
+            document.presentedAt=new Date().toISOString();
+            document.presentedBy=session.id;
+            saveRegistry(db);
+            send(res,200,{ok:true});return true;
+        }
         if (method !== 'GET' && !isJudge) {
             send(res, 403, {
                 error: 'Chief Justice access required'
@@ -472,7 +495,9 @@ if (
                     id: document.id,
                     title: document.title,
                     category: document.category,
-                    pageCount: document.pages.length, caseId: document.caseId || null
+                    pageCount: document.pages.length, caseId: document.caseId || null,
+                    presented: document.category==='Evidence' && !!document.presentedAt,
+                    canPresent: canPresent(document,session,characters)
                 }));
 
             send(res, 200, { documents: result });
@@ -521,7 +546,7 @@ if (
             if (!source || source.category==='ID Badge' || source.caseId === scope || (source.caseId && !getCase(source.caseId))) throw new Error('Invalid source');
             const id = crypto.randomUUID();
             fs.copyFileSync(path.join(DOCUMENTS,source.id+'.pdf'),path.join(DOCUMENTS,id+'.pdf'));
-            const document = {...source,id,caseId:scope,masterId:null,characterIds:[],teamIds:[],everyone:false,released:false,createdAt:new Date().toISOString()};
+            const document = {...source,id,caseId:scope,masterId:null,characterIds:[],teamIds:[],everyone:false,released:false,presentedAt:null,presentedBy:null,createdAt:new Date().toISOString()};
             db.documents[id]=document; saveRegistry(db); send(res,201,{document}); return true;
         }
         // EDIT DOCUMENT ASSIGNMENTS
@@ -586,7 +611,9 @@ if (
             if (!document.caseId && document.category!=='ID Badge' && (document.characterIds.length || data.everyone===true || data.released===true || (data.teamIds||[]).length)) throw new Error('Global templates must remain private');
             if (typeof data.released === 'boolean') {
                 document.released = data.released;
+                if (!data.released) {delete document.presentedAt;delete document.presentedBy;}
             }
+            if(data.withdrawPresentation===true){delete document.presentedAt;delete document.presentedBy;}
 
             document.updatedAt = new Date().toISOString();
 
@@ -648,6 +675,6 @@ if (
 
 function duplicateCaseDocuments(source,destination){
  const db=readRegistry(),created=[];
- try{for(const d of Object.values(db.documents).filter(d=>d.caseId===source)){const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.copyFileSync(path.join(DOCUMENTS,d.id+'.pdf'),file);created.push(file);db.documents[id]={...d,id,caseId:destination,masterId:null,released:false,createdAt:new Date().toISOString()};}saveRegistry(db);}catch(e){for(const f of created)fs.rmSync(f,{force:true});throw e;}
+ try{for(const d of Object.values(db.documents).filter(d=>d.caseId===source)){const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.copyFileSync(path.join(DOCUMENTS,d.id+'.pdf'),file);created.push(file);db.documents[id]={...d,id,caseId:destination,masterId:null,released:false,presentedAt:null,presentedBy:null,createdAt:new Date().toISOString()};}saveRegistry(db);}catch(e){for(const f of created)fs.rmSync(f,{force:true});throw e;}
 }
 module.exports = {handleRegistry,duplicateCaseDocuments};

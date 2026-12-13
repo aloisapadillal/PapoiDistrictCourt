@@ -94,10 +94,28 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
 
 async function renderTemplateLibrary(){
  const base='/api/dossier/briefing-templates', {records}=await request(base);
- templatePage.replaceChildren(element('h2','Briefing Template Library'));
- function editor(t={}){const box=element('section','','detail'),title=element('input'),content=element('textarea');title.value=t.title||'';content.value=t.content||'';content.rows=18;box.append(element('label','Template title'),title,element('label','Editable template'),content,button('Save template',async()=>{await request(base+(t.id?'/'+t.id:''),t.id?'PUT':'POST',{title:title.value,content:content.value});await renderTemplateLibrary();}),button('Cancel',()=>box.remove()));templatePage.append(box);}
- templatePage.append(button('+ Create template',()=>editor()));
- for(const t of records){const card=element('section','','detail');card.append(element('h3',t.title),button('Edit',()=>editor(t)),button('Duplicate',()=>editor({title:t.title+' (copy)',content:t.content})),button('Delete',async()=>{if(await ask('Remove this library template? Existing trial copies remain.')){await request(base+'/'+t.id,'DELETE',{confirm:t.id});await renderTemplateLibrary();}}));templatePage.append(card);}
+ templatePage.replaceChildren(element('h2','Script Library'),element('p','Open any template to read it, or edit it directly in the library.','muted'));
+ const createArea=element('div'),list=element('div');let openEditor=null;
+ function editor(t={},host=createArea){
+  if(openEditor?.isConnected){if(openEditor.dataset.dirty==='yes'&&!confirm('Discard unsaved template changes?'))return;openEditor.remove();}
+  const box=element('section','','detail template-inline-editor'),title=element('input'),content=element('textarea'),status=element('p','','muted');
+  title.value=t.title||'';content.value=t.content||'';content.rows=18;title.id='template-editor-title';content.id='template-editor-content';
+  const titleLabel=element('label','Template title'),contentLabel=element('label','Editable template');titleLabel.htmlFor=title.id;contentLabel.htmlFor=content.id;
+  status.setAttribute('role','status');
+  for(const field of [title,content])field.addEventListener('input',()=>box.dataset.dirty='yes');
+  box.append(element('h3',t.id?'Edit template':'New template'),titleLabel,title,contentLabel,content);
+  const actions=element('div','','template-library-actions');
+  actions.append(button('Save template',async()=>{if(!title.value.trim()||!content.value.trim())throw Error('Enter a title and template text.');status.textContent='Saving…';try{await request(base+(t.id?'/'+encodeURIComponent(t.id):''),t.id?'PUT':'POST',{title:title.value.trim(),content:content.value});box.dataset.dirty='no';await renderTemplateLibrary();}catch(e){status.textContent=e.message;throw e;}}),button('Cancel',()=>{if(box.dataset.dirty==='yes'&&!confirm('Discard unsaved changes?'))return;box.remove();openEditor=null;}));
+  box.append(actions,status);host.append(box);openEditor=box;box.scrollIntoView({block:'start'});title.focus({preventScroll:true});
+ }
+ templatePage.append(button('+ Create template',()=>editor()),createArea,list);
+ for(const t of records){
+  const card=element('section','','detail template-library-card'),preview=element('details','','template-preview'),summary=element('summary','View template'),body=element('div',t.content||'No template text.','preserve template-preview-text'),actions=element('div','','template-library-actions');
+  preview.append(summary,body);
+  actions.append(button('Edit',()=>editor(t,card)),button('Duplicate',()=>editor({title:t.title+' (copy)',content:t.content},card)),button('Delete',async()=>{if(await ask('Remove this library template? Existing trial copies remain.')){await request(base+'/'+encodeURIComponent(t.id),'DELETE',{confirm:t.id});await renderTemplateLibrary();}}));
+  card.append(element('h3',t.title),preview,actions);list.append(card);
+ }
+ if(!records.length)list.append(element('p','No templates yet. Create one above.','muted'));
 }
 async function renderTrialTemplates(target,id){
  const base='/api/dossier/'+id+'/templates';

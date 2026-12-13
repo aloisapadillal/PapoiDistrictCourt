@@ -64,7 +64,16 @@
 
     admin.insertBefore(navigation, createPanel);
     admin.insertBefore(workspace, createPanel);
-
+    const officeHeading=admin.querySelector('.chief-office-heading');
+    const compactHeader=element('div','','chief-compact-heading');
+    const homeButton=button('← Dashboard',()=>navigate('Home'));
+    homeButton.className='chief-home-button';
+    const currentSection=element('span','','chief-current-section');
+    compactHeader.append(homeButton,currentSection);compactHeader.hidden=true;
+    admin.insertBefore(compactHeader,navigation);
+    const homePage=element('section','','chief-home-page');
+    homePage.hidden=true;workspace.append(homePage);
+    const pageLabels={'Cases':'Cases','Characters':'Characters','Briefings':'Script Library','Court Files':'Document Library','Court Settings':'Court Settings'};
     const pages = {};
 const questionBank={"General":["What happened in this trial?","Which fact is most important?","What evidence supports that fact?","What remains uncertain?","How did the parties disagree?","What rights were involved?","What responsibilities were involved?","How could harm have been prevented?","Was the outcome fair and why?","What lesson applies outside court?"],"Judges":["What issue must the court decide?","Which rules apply?","Which facts are established?","Which evidence is reliable?","What objections matter?","How did you remain impartial?","What competing rights exist?","What reasoning supports your decision?","What remedy is proportionate?","How would you explain the ruling?"],"Prosecution attorneys":["What claim must you prove?","What is your strongest evidence?","Which witness supports your claim?","What question would clarify intent?","How do you establish harm?","What weakness exists in your argument?","How would you respond to the defense?","What evidence contradicts your position?","What outcome do you request?","How did you uphold fairness?"],"Defense attorneys":["What is your client's position?","Which claim can you challenge?","What evidence supports your defense?","What alternative explanation exists?","What witness question would help?","What evidence weakens your position?","How do you distinguish intent and impact?","How would you respond to prosecution?","What outcome is justified?","How did you balance loyalty and truth?"],"Jurors":["What is the central dispute?","Which testimony was credible?","Which evidence was persuasive?","What facts are disputed?","What assumptions should you avoid?","How did you weigh competing accounts?","What standard applies to the decision?","What uncertainty remains?","What verdict does the evidence support?","How did deliberation affect your view?"],"Police officers":["What was reported?","What facts require investigation?","What evidence should be preserved?","How would you document its origin?","Which witness should be interviewed?","How would you avoid leading questions?","What information remains unverified?","How would you protect privacy?","What findings can you report objectively?","What would improve the investigation?"],"Reporters":["What is the newsworthy issue?","Which facts are confirmed?","Which claims need verification?","Whose perspective is missing?","What question would you ask a witness?","How would you protect minors' privacy?","What headline avoids bias?","How would you distinguish fact from opinion?","What harm could careless reporting cause?","How would you correct an error?"],"Defendants":["What allegation concerns you?","What is your account?","Which evidence supports your account?","What responsibility might you bear?","What impact did your actions have?","What could you have done differently?","Which claims do you dispute?","What rights should be protected?","What remedy would be fair?","What have you learned?"],"Plaintiffs":["What harm are you alleging?","What evidence supports your claim?","Who had a duty to act?","What actions could have prevented harm?","What facts remain disputed?","How did the harm affect daily life?","What response did you receive?","What remedy are you seeking?","Why is that remedy proportionate?","What change would prevent recurrence?"],"Witnesses":["What did you personally observe?","When did you learn about the event?","What did others tell you?","Which details are uncertain?","What evidence supports your memory?","What relationship might affect your view?","How would you answer a challenging question?","What information should you not speculate about?","How can you testify accurately?","What would you clarify for the court?"],"Students":["What choices did students face?","How did peer pressure affect decisions?","What boundaries were crossed?","What could a bystander do?","How can online sharing cause harm?","What rights should students respect?","When should an adult be told?","How can students repair harm?","What school support would help?","What would you do differently?"],"Teachers":["What did you observe?","What warning signs were present?","What duty did you have?","What intervention was available?","How would you document concerns?","Who should receive a report?","How would you protect confidentiality?","What support could help students?","What could improve the response?","How would you prevent recurrence?"],"School administration":["What policy applies?","What notice did the school receive?","What duty did the school have?","What response was taken?","Was the response timely?","What records support the response?","What barriers affected intervention?","How should privacy be protected?","What remedy should the school consider?","What policy improvement is needed?"],"Parents":["What concerns arose?","What information did you receive?","What support did your child need?","What communication occurred with school?","What evidence supports your concerns?","What response did you expect?","How can families support accountability?","What privacy concerns matter?","What remedy would help?","How could families and school cooperate?"]};
 
@@ -433,8 +442,23 @@ card.append(
     search.addEventListener('input',applyFilter);filter.addEventListener('change',applyFilter);if(!result.cases.some(c=>['Draft','Active'].includes(c.status)))filter.value='all';casePage.append(records,empty);applyFilter();
 }
 
+    async function renderHome(){
+        homePage.replaceChildren(element('h3','Your court workspace'));
+        const grid=element('div','','chief-home-grid');
+        for(const [name,desc,mark] of [['Cases','Manage your cases and individual trials.','01'],['Characters','Open character files, credentials and student work.','02'],['Briefings','Prepare reusable scripts and testimony templates.','03'],['Court Files','Manage master PDFs and document templates.','04'],['Court Settings','Customize court information and branding.','05']]){
+            const tile=button('',()=>navigate(name));tile.className='chief-home-tile';
+            tile.append(element('span',mark,'chief-tile-number'),element('strong',pageLabels[name]),element('span',desc,'chief-tile-description'),element('span','Open →','chief-tile-link'));grid.append(tile);
+        }
+        homePage.append(grid);
+    }
     async function navigate(name) {
+        const isHome=name==='Home';
         rememberChiefView({page:name});
+        admin.classList.toggle('chief-home-view',isHome);
+        admin.classList.toggle('chief-section-view',!isHome);
+        officeHeading.hidden=!isHome;compactHeader.hidden=isHome;homePage.hidden=!isHome;
+        currentSection.textContent=pageLabels[name]||'';
+        navigation.hidden=isHome;
         for (const [key, page] of Object.entries(pages)) {
             page.hidden = key !== name;
         }
@@ -442,6 +466,7 @@ card.append(
         for (const item of navigation.querySelectorAll('button[data-page]')) {const selected=item.dataset.page===name;item.classList.toggle('active',selected);item.setAttribute('aria-current',selected?'page':'false');}
 
         
+        if(isHome){await renderHome();return;}
         if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
         if (name === 'Cases') await renderCases();
         if (name === 'Characters') { creation.hidden = true; profile.hidden = true; roster.hidden = false; await renderRoster(); }
@@ -451,7 +476,7 @@ card.append(
     }
 
     for (const name of Object.keys(pages)) {
-        const item = button(name==='Briefings'?'Script library':name==='Court Files'?'Document library':name, () => navigate(name));
+        const item = button(pageLabels[name]||name, () => navigate(name));
         item.dataset.page = name;
         navigation.append(item);
     }
@@ -1376,8 +1401,8 @@ async function buildPageGallery(master, pagesInput, container) {
 
     window.openCourtCases = async () => {
         let saved={};try{saved=JSON.parse(sessionStorage.getItem('papoi.chief.view')||'{}')||{};}catch{}
-        const page=Object.hasOwn(pages,saved.page)?saved.page:'Cases';
-        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Evidence','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams','Templates'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Cases');}
+        const page=Object.hasOwn(pages,saved.page)?saved.page:'Home';
+        try{await navigate(page);if(page==='Cases'&&saved.caseId)await openCase(saved.caseId,['Overview','Briefings','Evidence','Court Records','Notebooks','Shared Information','Activities','Submissions','Settings','Final Resolution','Characters','Teams','Templates'].includes(saved.section)?saved.section:'Overview');if(page==='Characters'&&saved.characterId)await openCharacter(saved.characterId,saved.section);}catch{await navigate('Home');}
     };
     if (!byId('admin').hidden) window.openCourtCases().catch(error=>casePage.append(element('p',error.message)));
 })();

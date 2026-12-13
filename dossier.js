@@ -34,6 +34,17 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));
  const who=staff?url.searchParams.get('characterId'):s.id;
  if(section==='briefing'&&req.method==='GET'&&who&&Object.hasOwn(members,who)){send(res,200,{briefing:readJSON(file('briefings'))[who]||{}});return true;}
+ // Chief Justice character-file view: only work belonging to this character or their assigned team.
+ if(section==='character-work'){
+  if(!judge||req.method!=='GET'||!who||!Object.hasOwn(members,who))return fail(403,'Chief Justice character access required');
+  const registry=readJSON(path.join(path.dirname(path.dirname(caseFolder(id))),'registry','registry.json'),{});
+  const activities=readJSON(file('activities'));
+  const templates=readJSON(file('template-assignments'));
+  const teamId=members[who].teamId;
+  const submissions=Object.values(readJSON(file('submissions'))).filter(v=>v.characterId===who||(teamId&&v.teamId===teamId&&(activities[v.activityId]?.characterIds||[]).includes(who))).map(v=>({...v,title:activities[v.activityId]?.title||'Classwork',questions:activities[v.activityId]?.questions||[]}));
+  const drafts=Object.values(readJSON(file('template-drafts'))).filter(v=>v.characterId===who).map(v=>({...v,title:templates[v.assignmentId]?.title||'Script'}));
+  send(res,200,{caseId:id,characterId:who,expiresAt:require('./retention').expiry(c),purgedAt:c.studentWorkPurgedAt||null,notes:(readJSON(file('notes'))[who]||[]).filter(n=>!n.hidden),juror:readJSON(file('juror-records'))[who]||null,drafts,submissions,uploads:Object.values(registry.work||{}).filter(w=>w.caseId===id&&w.characterId===who)});return true;
+ }
  // Juror work is isolated per case and character; only Chief Justice can review all records.
  if(section==='juror-record'){
  const briefs=readJSON(file('briefings')), records=readJSON(file('juror-records'));

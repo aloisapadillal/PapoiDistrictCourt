@@ -380,7 +380,7 @@ async function renderCases() {
     casePage.replaceChildren();
 
     casePage.append(
-        element('h2', 'My trials'),
+        element('h2', 'My cases'),
         element('p', 'Choose a trial to prepare your class or manage the courtroom.', 'muted')
     );
 
@@ -440,7 +440,7 @@ card.append(
         }
 
         for (const item of navigation.querySelectorAll('button[data-page]')) {const selected=item.dataset.page===name;item.classList.toggle('active',selected);item.setAttribute('aria-current',selected?'page':'false');}
-        moreTools.open=moreTools.contains(navigation.querySelector('button.active'));moreTools.querySelector('summary').classList.toggle('active',moreTools.open);
+
         
         if(name==='Court Settings'){const data=await request('/api/court-settings'),county=element('input'),school=element('input');county.value=data.county;school.value=data.school;const seal=element('input');seal.type='file';seal.accept='image/png';courtSettings.replaceChildren(element('h2','Court Settings'),element('label','County'),county,element('label','School'),school,element('label','Replacement court seal (PNG, optional)'),seal,button('Save settings',async()=>{let image;if(seal.files[0]){if(seal.files[0].size>2000000)throw Error('PNG must be under 2 MB');image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(seal.files[0]);});}await request('/api/court-settings','PUT',{county:county.value,school:school.value,seal:image});location.reload();}));}
         if (name === 'Cases') await renderCases();
@@ -450,13 +450,11 @@ card.append(
         if(name==='Briefings')await renderTemplateLibrary();
     }
 
-    const moreTools=element('details','','nav-more');moreTools.append(element('summary','Library & settings'));const moreList=element('div','','nav-more-items');moreTools.append(moreList);
     for (const name of Object.keys(pages)) {
-        const item = button(name==='Cases'?'Trials':name==='Briefings'?'Script library':name==='Court Files'?'Document library':name, () => navigate(name));
+        const item = button(name==='Briefings'?'Script library':name==='Court Files'?'Document library':name, () => navigate(name));
         item.dataset.page = name;
-        (['Cases','Characters'].includes(name)?navigation:moreList).append(item);
+        navigation.append(item);
     }
-    navigation.append(moreTools);
 
     const creation = element('section');
     creation.hidden = true;

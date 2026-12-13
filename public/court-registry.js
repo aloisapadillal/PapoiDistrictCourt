@@ -59,10 +59,8 @@
     const notebookPanel = byId('adminNotes').closest('.detail');
     const oldDocuments = byId('documentForm').closest('.detail');
 
-    const navigation = element('nav', '', 'registry-nav classroom-nav');navigation.setAttribute('aria-label','Chief Justice workspace');
     const workspace = element('div', '', 'registry-workspace');
 
-    admin.insertBefore(navigation, createPanel);
     admin.insertBefore(workspace, createPanel);
     const officeHeading=admin.querySelector('.chief-office-heading');
     const compactHeader=element('div','','chief-compact-heading');
@@ -70,7 +68,7 @@
     homeButton.className='chief-home-button';
     const currentSection=element('span','','chief-current-section');
     compactHeader.append(homeButton,currentSection);compactHeader.hidden=true;
-    admin.insertBefore(compactHeader,navigation);
+    admin.insertBefore(compactHeader,workspace);
     const homePage=element('section','','chief-home-page');
     homePage.hidden=true;workspace.append(homePage);
     const pageLabels={'Cases':'Cases','Characters':'Characters','Briefings':'Script Library','Court Files':'Document Library','Court Settings':'Court Settings'};
@@ -503,12 +501,9 @@ card.append(
         admin.classList.toggle('chief-section-view',!isHome);
         officeHeading.hidden=!isHome;compactHeader.hidden=isHome;homePage.hidden=!isHome;
         currentSection.textContent=pageLabels[name]||'';
-        navigation.hidden=isHome;
         for (const [key, page] of Object.entries(pages)) {
             page.hidden = key !== name;
         }
-
-        for (const item of navigation.querySelectorAll('button[data-page]')) {const selected=item.dataset.page===name;item.classList.toggle('active',selected);item.setAttribute('aria-current',selected?'page':'false');}
 
         
         if(isHome){await renderHome();return;}
@@ -518,12 +513,6 @@ card.append(
         if (name === 'Credentials') await renderCredentials();
         if (name === 'Court Files') await renderEvidence();
         if(name==='Briefings')await renderTemplateLibrary();
-    }
-
-    for (const name of Object.keys(pages)) {
-        const item = button(pageLabels[name]||name, () => navigate(name));
-        item.dataset.page = name;
-        navigation.append(item);
     }
 
     const creation = element('section');

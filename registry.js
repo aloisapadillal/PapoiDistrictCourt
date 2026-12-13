@@ -91,19 +91,18 @@ function parsePages(selection, totalPages) {
     return [...new Set(pages)];
 }
 
-async function readUpload(req) {
+async function readUpload(req, limit = 50 * 1024 * 1024) {
     const chunks = [];
     let size = 0;
-    const limit = 50 * 1024 * 1024;
     if (Number(req.headers['content-length'] || 0) > limit) {
-        throw Object.assign(new Error('PDF exceeds 50 MB. Split or compress the PDF before uploading.'), { status: 413 });
+        throw Object.assign(new Error('File exceeds '+(limit/1048576)+' MB. Split or compress the file before uploading.'), { status: 413 });
     }
 
     for await (const chunk of req) {
         size += chunk.length;
 
         if (size > limit) {
-            throw Object.assign(new Error('PDF exceeds 50 MB. Split or compress the PDF before uploading.'), { status: 413 });
+            throw Object.assign(new Error('File exceeds '+(limit/1048576)+' MB. Split or compress the file before uploading.'), { status: 413 });
         }
 
         chunks.push(chunk);
@@ -203,6 +202,44 @@ async function handleRegistry(req, res, url, helpers) {
     const scoped = item => (item.caseId || '') === scope;
 
     try {
+        // Private upload-only courtroom staff work. Never publish as evidence automatically.
+        if (route==='work' || /^work\/[0-9a-f-]{36}$/.test(route)) {
+            const db=readRegistry(), work=db.work||{}, chars=getCharacters(), record=getCase(scope);
+            const members=record?readJSON(path.join(caseFolder(scope),'participants.json')):{};
+            const brief=record?readJSON(path.join(caseFolder(scope),'briefings.json'))[session.id]||{}:{};
+            const explicit=brief.designation, fallback=String(brief.trialRole||chars[session.id]?.role||'');
+            const inferred=/typograph|stenograph|court\s+(?:typist|transcriber)/i.test(fallback)?'Typographer':/illustrat|court\s+(?:artist|sketch)/i.test(fallback)?'Court illustrator':null;
+            const role=['Typographer','Court illustrator'].includes(explicit)?explicit:(!explicit||explicit==='Visitor'?inferred:null);
+            const own= session.role==='character' && chars[session.id] && !chars[session.id].archived && Object.hasOwn(members,session.id) && !!role && ['Active','Closed'].includes(record?.status);
+            if(!record || (!isJudge&&!own)){send(res,403,{error:'Court staff submission access required'});return true;}
+            if(method==='GET'&&route==='work'){
+                send(res,200,{records:Object.values(work).filter(w=>w.caseId===scope&&(isJudge||w.characterId===session.id))});return true;
+            }
+            if(method==='GET'&&route.startsWith('work/')){
+                const w=work[route.split('/')[1]];
+                if(!w||w.caseId!==scope||(!isJudge&&w.characterId!==session.id)){send(res,404,{error:'Submission unavailable'});return true;}
+                sendPDF(res,fs.readFileSync(path.join(DOCUMENTS,w.id+'.pdf')),'submitted-work.pdf');return true;
+            }
+            if(method!=='POST'||route!=='work'||!own||record.status!=='Active'){send(res,403,{error:'Uploads are available only to assigned courtroom staff in active trials'});return true;}
+            const type=String(req.headers['content-type']||'').split(';')[0].trim();
+            if(!['application/pdf','image/png','image/jpeg'].includes(type))throw Error('Choose a PDF, PNG or JPEG file.');
+            if(Object.values(work).filter(w=>w.caseId===scope&&w.characterId===session.id).length>=50)throw Error('Submission limit reached for this trial.');
+            const bytes=await readUpload(req,type==='application/pdf'?50*1024*1024:10*1024*1024);
+            let output=bytes;
+            if(type==='application/pdf'){const parsed=await PDFDocument.load(bytes);if(!parsed.getPageCount())throw Error('PDF is empty');}
+            else {
+                const pdf=await PDFDocument.create();
+                const image=type==='image/png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);
+                const scale=Math.min(1,792/image.width,792/image.height),width=image.width*scale,height=image.height*scale;
+                if(!width||!height)throw Error('Invalid image');
+                const page=pdf.addPage([width,height]);page.drawImage(image,{x:0,y:0,width,height});output=await pdf.save();
+            }
+            if(output.length>50*1024*1024)throw Error('Converted PDF exceeds 50 MB.');
+            const id=crypto.randomUUID(),title=String(url.searchParams.get('title')||'Courtroom work').trim().slice(0,150)||'Courtroom work';
+            const submission={id,caseId:scope,characterId:session.id,characterName:chars[session.id].name,role,title,createdAt:new Date().toISOString()};
+            fs.mkdirSync(DOCUMENTS,{recursive:true,mode:0o700});fs.writeFileSync(path.join(DOCUMENTS,id+'.pdf'),output,{mode:0o600});
+            db.work={...work,[id]:submission};saveRegistry(db);send(res,201,{submission});return true;
+        }
         // Present only an assigned evidence PDF to participants in the same active case.
         if (method === 'POST' && /^documents\/[0-9a-f-]{36}\/present$/.test(route) && session.role==='character') {
             const id=route.split('/')[1],db=readRegistry(),document=db.documents[id];

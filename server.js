@@ -52,8 +52,7 @@ res.setHeader(
     !String(req.headers['content-type'] || '').startsWith('application/json') &&
     !(
         req.method === 'POST' &&
-        url.pathname === '/api/registry/masters' &&
-        String(req.headers['content-type'] || '').startsWith('application/pdf')
+        ((url.pathname === '/api/registry/masters' && String(req.headers['content-type'] || '').startsWith('application/pdf')) || (url.pathname === '/api/registry/work' && ['application/pdf','image/png','image/jpeg'].includes(String(req.headers['content-type']||'').split(';')[0].trim())))
     ))return send(res,415,{error:'JSON required'});}
   
 if (await handleResolution(req,res,url,{auth,send,body,getCharacters:()=>read(CHAR)})) return;

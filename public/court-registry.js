@@ -149,7 +149,7 @@ async function openCase(caseId, initialSection = 'Overview') {
             );
         
 } else if (['Characters','Teams','Briefings'].includes(name)) {
-    if(name==='Briefings'){const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')),button('Templates',()=>showSection('Templates')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
+    if(name==='Briefings'){if(caseId==='PDC-2026-004'){const g=await request('/api/dossier/'+caseId+'/legal-precedent');const card=element('details','','detail');card.append(element('summary',g.title+' · Lawyers and judges only'),element('div',g.content,'preserve'));caseWorkspace.append(card);}const tools=element('div');tools.append(button('Manage participants',()=>showSection('Characters')),button('Manage teams',()=>showSection('Teams')),button('Templates',()=>showSection('Templates')));caseWorkspace.append(tools);}await caseRecords(record,name,caseWorkspace);
  } else if(name==='Templates'){await renderTrialTemplates(caseWorkspace,caseId); 
 } else if (name === 'Court Records') {
     await window.renderInteractiveAdmin(caseWorkspace,record.id,name);

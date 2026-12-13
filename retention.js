@@ -1,0 +1,30 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const {readCases,saveCases,caseFolder,readJSON,writeJSON}=require('./cases');
+const root=path.join(__dirname,'private'),registryFile=path.join(root,'registry','registry.json');
+const DAYS=30, PERIOD=DAYS*86400000;
+function expiry(c){const t=Date.parse(c?.workRetentionStartedAt||'');return ['Closed','Archived'].includes(c?.status)&&Number.isFinite(t)?new Date(t+PERIOD).toISOString():null;}
+function sweep(now=Date.now()){
+ const cases=readCases();let changed=false;const expired=[];
+ for(const c of Object.values(cases)){
+  if(!['Closed','Archived'].includes(c.status))continue;
+  if(!c.workRetentionStartedAt||!Number.isFinite(Date.parse(c.workRetentionStartedAt))){c.workRetentionStartedAt=new Date(now).toISOString();changed=true;}
+  if(!c.studentWorkPurgedAt&&Date.parse(expiry(c))<=now)expired.push(c);
+ }
+ if(expired.length){
+  const registry=readJSON(registryFile,{masters:{},documents:{}}),work=registry.work||{};
+  for(const c of expired){
+   for(const name of ['notes','juror-records','template-drafts','submissions']){const f=path.join(caseFolder(c.id),name+'.json');if(fs.existsSync(f))writeJSON(f,{});}
+   for(const [id,w] of Object.entries(work))if(w.caseId===c.id&&/^[0-9a-f-]{36}$/.test(id)){
+    // Never remove a file also registered as a court document or master.
+    if(!Object.hasOwn(registry.documents||{},id)&&!Object.hasOwn(registry.masters||{},id))fs.rmSync(path.join(root,'registry','documents',id+'.pdf'),{force:true});
+    delete work[id];
+   }
+   c.studentWorkPurgedAt=new Date(now).toISOString();changed=true;
+  }
+  registry.work=work;writeJSON(registryFile,registry);
+ }
+ if(changed)saveCases(cases);
+ return expired.map(c=>c.id);
+}
+module.exports={sweep,expiry};

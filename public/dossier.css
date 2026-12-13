@@ -636,3 +636,16 @@ html[data-theme] body #admin.chief-section-view>.registry-workspace{padding-top:
 @media(max-width:720px){html[data-theme] body #admin .chief-home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){html[data-theme] body #admin .chief-home-grid{grid-template-columns:1fr}html[data-theme] body #admin .chief-home-tile{min-height:110px;padding:14px}}
 }
+
+/* Script library: visible read-only content and in-place editing. */
+@media screen{
+html[data-theme] body #admin .template-library-card{padding:18px;margin:12px 0}
+html[data-theme] body #admin .template-library-card h3{margin:0 0 12px}
+html[data-theme] body #admin .template-preview{border:1px solid var(--border);border-radius:8px;margin:10px 0;background:var(--panel)}
+html[data-theme] body #admin .template-preview summary{padding:11px 14px;cursor:pointer;color:var(--ui-heading);font-weight:600}
+html[data-theme] body #admin .template-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--border);padding:16px;color:var(--ui-text)}
+html[data-theme] body #admin .template-library-actions{display:flex;flex-wrap:wrap;gap:8px}
+html[data-theme] body #admin .template-library-actions button{margin:0!important;min-height:44px}
+html[data-theme] body #admin .template-inline-editor{margin:16px 0 0;padding:16px;scroll-margin-top:16px;background:var(--ui-bg)!important;border:1px solid var(--border);border-radius:8px}
+html[data-theme] body #admin .template-inline-editor textarea{width:100%;min-height:250px;resize:vertical;font-size:16px;line-height:1.55}
+}

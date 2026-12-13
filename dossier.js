@@ -34,6 +34,30 @@ async function handleDossier(req,res,url,{auth,send,body,getCharacters}){
  const file=n=>path.join(caseFolder(id),n+'.json'),members=readJSON(file('participants'));
  const who=staff?url.searchParams.get('characterId'):s.id;
  if(section==='briefing'&&req.method==='GET'&&who&&Object.hasOwn(members,who)){send(res,200,{briefing:readJSON(file('briefings'))[who]||{}});return true;}
+ // Juror work is isolated per case and character; only Chief Justice can review all records.
+ if(section==='juror-record'){
+ const briefs=readJSON(file('briefings')), records=readJSON(file('juror-records'));
+ const isJuror=key=>{const b=briefs[key]||{};if(['Witness','Lawyer','Judge','Juror','Police officer','Reporter','Visitor'].includes(b.designation))return b.designation==='Juror';const role=String(b.trialRole||chars[key]?.role||'');return !/defendant|accused|witness|attorney|lawyer|counsel|prosecut|judge|justice|magistr/i.test(role)&&/juror|jury/i.test(role);};
+ if(judge&&req.method==='GET'){send(res,200,{records:Object.entries(records).filter(([key])=>Object.hasOwn(members,key)).map(([key,v])=>({...v,characterId:key,characterName:chars[key]?.name||key}))});return true;}
+ if(staff||!Object.hasOwn(members,s.id)||!isJuror(s.id))return fail(403,'Juror access required');
+ const trialType=id==='PDC-2026-004'||/civil/i.test(c.title)?'civil':id==='PDC-2026-005'||/criminal/i.test(c.title)?'criminal':'other';
+ const verdictOptions=trialType==='civil'?['Liable','Not liable','Unable to reach a decision']:trialType==='criminal'?['Guilty','Not guilty','Unable to reach a decision']:['In favor of the petitioner','In favor of the respondent','Unable to reach a decision'];
+ const old=records[s.id]||null;
+ if(req.method==='GET'){
+ const custom=briefs[s.id]?.preparationQuestions;
+ const questions=Array.isArray(custom)?custom.map(String).filter(Boolean):String(custom||'').split(/\n/).map(x=>x.trim()).filter(Boolean);
+ const legacyNotes=(readJSON(file('notes'))[s.id]||[]).filter(n=>!n.hidden).map(n=>n.content);
+ send(res,200,{record:old,verdictOptions,questions:questions.length?questions.slice(0,12):['What facts were supported by evidence?','Which testimony was convincing, and why?','What remains uncertain?','Did the party with the burden of proof meet it?','How does the evidence support your verdict?'],legacyNotes});return true;
+ }
+ if(req.method!=='PUT'||c.status!=='Active')return fail(403,'Trial is read only');
+ const b=await body(req);
+ if((old?.updatedAt||null)!==(b.version||null))return fail(409,'Your work changed on another device. Reload before saving.');
+ if(typeof b.notes!=='string'||typeof b.reasoning!=='string'||typeof b.verdict!=='string'||b.notes.length>20000||b.reasoning.length>10000||!['',...verdictOptions].includes(b.verdict))return fail(400,'Enter valid notes, verdict and reasoning');
+ if(b.submit===true&&(!b.verdict||!b.reasoning.trim()))return fail(400,'Choose a verdict and explain your reasoning.');
+ if(old?.submittedAt)return fail(409,'Your verdict has already been submitted.');
+ const record={notes:b.notes,verdict:b.verdict,reasoning:b.reasoning,updatedAt:new Date().toISOString(),submittedAt:b.submit===true?new Date().toISOString():null};
+ records[s.id]=record;writeJSON(file('juror-records'),records);send(res,200,{record});return true;
+ }
  if(section==='templates'){
  const records=readJSON(file('template-assignments')), drafts=readJSON(file('template-drafts'));
  const visible=a=>a.released===true&&a.characterIds.includes(s.id);

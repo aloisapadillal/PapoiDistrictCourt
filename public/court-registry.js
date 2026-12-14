@@ -71,7 +71,7 @@
     admin.insertBefore(compactHeader,workspace);
     const homePage=element('section','','chief-home-page');
     homePage.hidden=true;workspace.append(homePage);
-    const pageLabels={'Cases':'Cases','Characters':'Characters','Briefings':'Script Library','Court Files':'Document Library','Court Settings':'Court Settings'};
+    const pageLabels={'Cases':'Cases','Characters':'Characters','Credentials':'Credentials','Briefings':'Script Library','Court Files':'Document Library','Court Settings':'Court Settings'};
     const pages = {};
 const questionBank={"General":["What happened in this trial?","Which fact is most important?","What evidence supports that fact?","What remains uncertain?","How did the parties disagree?","What rights were involved?","What responsibilities were involved?","How could harm have been prevented?","Was the outcome fair and why?","What lesson applies outside court?"],"Judges":["What issue must the court decide?","Which rules apply?","Which facts are established?","Which evidence is reliable?","What objections matter?","How did you remain impartial?","What competing rights exist?","What reasoning supports your decision?","What remedy is proportionate?","How would you explain the ruling?"],"Prosecution attorneys":["What claim must you prove?","What is your strongest evidence?","Which witness supports your claim?","What question would clarify intent?","How do you establish harm?","What weakness exists in your argument?","How would you respond to the defense?","What evidence contradicts your position?","What outcome do you request?","How did you uphold fairness?"],"Defense attorneys":["What is your client's position?","Which claim can you challenge?","What evidence supports your defense?","What alternative explanation exists?","What witness question would help?","What evidence weakens your position?","How do you distinguish intent and impact?","How would you respond to prosecution?","What outcome is justified?","How did you balance loyalty and truth?"],"Jurors":["What is the central dispute?","Which testimony was credible?","Which evidence was persuasive?","What facts are disputed?","What assumptions should you avoid?","How did you weigh competing accounts?","What standard applies to the decision?","What uncertainty remains?","What verdict does the evidence support?","How did deliberation affect your view?"],"Police officers":["What was reported?","What facts require investigation?","What evidence should be preserved?","How would you document its origin?","Which witness should be interviewed?","How would you avoid leading questions?","What information remains unverified?","How would you protect privacy?","What findings can you report objectively?","What would improve the investigation?"],"Reporters":["What is the newsworthy issue?","Which facts are confirmed?","Which claims need verification?","Whose perspective is missing?","What question would you ask a witness?","How would you protect minors' privacy?","What headline avoids bias?","How would you distinguish fact from opinion?","What harm could careless reporting cause?","How would you correct an error?"],"Defendants":["What allegation concerns you?","What is your account?","Which evidence supports your account?","What responsibility might you bear?","What impact did your actions have?","What could you have done differently?","Which claims do you dispute?","What rights should be protected?","What remedy would be fair?","What have you learned?"],"Plaintiffs":["What harm are you alleging?","What evidence supports your claim?","Who had a duty to act?","What actions could have prevented harm?","What facts remain disputed?","How did the harm affect daily life?","What response did you receive?","What remedy are you seeking?","Why is that remedy proportionate?","What change would prevent recurrence?"],"Witnesses":["What did you personally observe?","When did you learn about the event?","What did others tell you?","Which details are uncertain?","What evidence supports your memory?","What relationship might affect your view?","How would you answer a challenging question?","What information should you not speculate about?","How can you testify accurately?","What would you clarify for the court?"],"Students":["What choices did students face?","How did peer pressure affect decisions?","What boundaries were crossed?","What could a bystander do?","How can online sharing cause harm?","What rights should students respect?","When should an adult be told?","How can students repair harm?","What school support would help?","What would you do differently?"],"Teachers":["What did you observe?","What warning signs were present?","What duty did you have?","What intervention was available?","How would you document concerns?","Who should receive a report?","How would you protect confidentiality?","What support could help students?","What could improve the response?","How would you prevent recurrence?"],"School administration":["What policy applies?","What notice did the school receive?","What duty did the school have?","What response was taken?","Was the response timely?","What records support the response?","What barriers affected intervention?","How should privacy be protected?","What remedy should the school consider?","What policy improvement is needed?"],"Parents":["What concerns arose?","What information did you receive?","What support did your child need?","What communication occurred with school?","What evidence supports your concerns?","What response did you expect?","How can families support accountability?","What privacy concerns matter?","What remedy would help?","How could families and school cooperate?"]};
 
@@ -87,7 +87,8 @@ const questionBank={"General":["What happened in this trial?","Which fact is mos
     const characters = addPage('Characters');
     const templatePage=addPage('Briefings');
     const evidence = addPage('Court Files');
-    const credentials = element('div');
+    const credentials = addPage('Credentials');
+    let credentialsRequest = 0;
     const courtSettings=addPage('Court Settings');
 
 async function renderTemplateLibrary(initialFamily=null,initialVersion=null){
@@ -488,7 +489,7 @@ card.append(
     async function renderHome(){
         homePage.replaceChildren(element('h3','Your court workspace'));
         const grid=element('div','','chief-home-grid');
-        for(const [name,desc,mark] of [['Cases','Manage your cases and individual trials.','01'],['Characters','Open character files, credentials and student work.','02'],['Briefings','Prepare reusable scripts and testimony templates.','03'],['Court Files','Manage master PDFs and document templates.','04'],['Court Settings','Customize court information and branding.','05']]){
+        for(const [name,desc,mark] of [['Cases','Manage your cases and individual trials.','01'],['Characters','Open character files and student work.','02'],['Credentials','Find, copy or export character sign-in details.','03'],['Briefings','Prepare reusable scripts and testimony templates.','04'],['Court Files','Manage master PDFs and document templates.','05'],['Court Settings','Customize court information and branding.','06']]){
             const tile=button('',()=>navigate(name));tile.className='chief-home-tile';
             tile.append(element('span',mark,'chief-tile-number'),element('strong',pageLabels[name]),element('span',desc,'chief-tile-description'),element('span','Open →','chief-tile-link'));grid.append(tile);
         }
@@ -496,6 +497,7 @@ card.append(
     }
     async function navigate(name) {
         const isHome=name==='Home';
+        if (name !== 'Credentials') { credentialsRequest++; credentials.replaceChildren(); }
         rememberChiefView({page:name});
         admin.classList.toggle('chief-home-view',isHome);
         admin.classList.toggle('chief-section-view',!isHome);
@@ -558,7 +560,6 @@ card.append(
         'Profile',
         'Documents',
         'Notebook',
-        'Credentials',
         'Management'
     ]) {
         const section = element('section', '', 'detail');
@@ -613,9 +614,6 @@ card.append(
 
     byId('revealCredentials').hidden = true;
 
-    const personalCredentials = element('div');
-    profileSections.Credentials.append(personalCredentials);
-
     let selectedCharacter = null;
 
     async function renderRoster() {
@@ -626,7 +624,6 @@ card.append(
         const buckets=[['Main students in this proceeding',c=>featured.includes(c.characterId)],['Lawyers & judges',c=>/lawyer|attorney|judge/i.test(c.role)],['Teachers & school administration',c=>/teacher|principal|school secretary|counselor|school admin/i.test(c.role)],['Jurors & courtroom staff',c=>/juror|typograph|illustrat|bailiff|reporter/i.test(c.role)],['Other characters',c=>true]];
         function display(){groups.replaceChildren();let remaining=people.filter(c=>!c.archived);for(const [label,match] of buckets){const selected=remaining.filter(match);remaining=remaining.filter(c=>!match(c));const visible=selected.filter(c=>(c.name+' '+c.role+' '+c.characterId).toLowerCase().includes(search.value.toLowerCase()));if(!visible.length)continue;if(label===buckets[0][0])visible.sort((a,b)=>featured.indexOf(a.characterId)-featured.indexOf(b.characterId));else visible.sort((a,b)=>a.name.localeCompare(b.name));const group=element('details','','character-group');group.open=!!search.value||label===buckets[0][0]||label===buckets[1][0]||label===buckets[2][0];group.append(element('summary',label+' ('+visible.length+')'));for(const c of visible){const row=button('',()=>openCharacter(c.characterId));row.className='registry-record character-file-row';row.append(element('strong',c.name),element('span',c.role),element('small',c.characterId));group.append(row);}groups.append(group);}if(!groups.children.length)groups.append(element('p','No matching active characters.','muted'));}
         search.addEventListener('input',display);display();
-        const adminTools=element('details','','character-group');adminTools.append(element('summary','Credentials & archived characters'),credentials);roster.append(adminTools);let loaded=false;adminTools.addEventListener('toggle',async()=>{if(adminTools.open&&!loaded){loaded=true;try{await renderCredentials();}catch(e){loaded=false;credentials.replaceChildren(element('p',e.message));}}});
     }
 
     async function openCharacter(id, initialSection='Profile') {
@@ -661,26 +658,6 @@ card.append(
             character.age ? 'Age ' + character.age : '',
             character.archived ? 'Archived' : 'Active'
         ].filter(Boolean).join(' · ');
-
-        personalCredentials.replaceChildren(
-            element('h3', 'Permanent credentials'),
-            element('p', 'Character ID: ' + id),
-            element(
-                'p',
-                'Access code: ' +
-                (character.accessCode || 'Legacy code — not recoverable')
-            )
-        );
-
-        if (character.accessCode) {
-            personalCredentials.append(
-                button('Copy credentials', () =>
-                    navigator.clipboard.writeText(
-                        id + '\n' + character.accessCode
-                    )
-                )
-            );
-        }
 
         roster.hidden = true;
         profile.hidden = false;
@@ -785,6 +762,7 @@ card.append(
     }
 
     async function renderCredentials() {
+        const requestId = ++credentialsRequest;
         credentials.replaceChildren(
             element('h2', 'Character Credentials Registry')
         );
@@ -797,10 +775,12 @@ card.append(
             if(!Array.isArray(result.characters))throw new Error('Invalid registry response');
             records=result.characters;
         } catch(error) {
+            if (requestId !== credentialsRequest) return;
             loading.textContent='Unable to load credentials: '+error.message;
             credentials.append(button('Retry',()=>renderCredentials()));
             return;
         }
+        if (requestId !== credentialsRequest) return;
         loading.remove();
         credentials.append(element('p', records.length + ' registered characters', 'muted'));
 
@@ -828,6 +808,7 @@ card.append(
 
         const search = element('input');
         search.placeholder = 'Search credentials';
+        search.setAttribute('aria-label','Search credentials');
 
         const tableWrap = element('div', '', 'registry-table-wrap');
         const table = element('table', '', 'registry-table');
@@ -856,7 +837,8 @@ card.append(
                 const tr = element('tr');
 
                 row.forEach((value, index) => {
-                    if(index===0){const td=element('td');td.append(button(value,()=>openCharacter(row[2])));tr.append(td);return;}
+                    if(index===0){const td=element('td');td.append(button(value,async()=>{await navigate('Characters');await openCharacter(row[2]);}));tr.append(td);return;}
+                    if(index===6 && value){const td=element('td',value+' ');td.append(button('Copy credentials',()=>navigator.clipboard.writeText(row[2]+'\n'+value)));tr.append(td);return;}
                     tr.append(element(
                         'td',
                         value || (index === 6 ? 'Not recoverable' : '')

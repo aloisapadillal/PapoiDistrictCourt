@@ -790,4 +790,42 @@ function duplicateCaseDocuments(source,destination){
  const db=readRegistry(),created=[];
  try{for(const d of Object.values(db.documents).filter(d=>d.caseId===source)){const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.copyFileSync(path.join(DOCUMENTS,d.id+'.pdf'),file);created.push(file);db.documents[id]={...d,id,caseId:destination,masterId:null,released:false,presentedAt:null,presentedBy:null,createdAt:new Date().toISOString()};}saveRegistry(db);}catch(e){for(const f of created)fs.rmSync(f,{force:true});throw e;}
 }
-module.exports = {handleRegistry,duplicateCaseDocuments,repairTrial1Packet};
+
+async function repairTrial2Packet(){
+ const db=readRegistry(), scope='PDC-2026-005', source=db.masters['f38066f4-b51e-4f67-9182-346909565550'];
+ if(!source||source.importHash||source.pageCount!==8||Object.values(db.documents).some(d=>d.masterId===source.id))return false;
+ const bytes=fs.readFileSync(path.join(MASTERS,source.id+'.pdf'));
+ const hash=crypto.createHash('sha256').update(bytes).digest('hex');
+ if(hash!=='35598322cbf4e101b616d48d4274b2953946e47b39e6abd82900deb71b5c1c3b')return false;
+ const pdf=await PDFDocument.load(bytes);if(pdf.getPageCount()!==8)return false;
+ const members=readJSON(path.join(caseFolder(scope),'participants.json')), chars=readJSON(path.join(__dirname,'private','characters.json'));
+ const eligible=id=>Object.hasOwn(members,id)&&chars[id]&&!chars[id].archived;
+ const core=['DEF-001','DEF-002','LAW-001','PRO-001','PRO-002','PRO-003','POL-001','POL-002','POL-003'];
+ const specs=[
+ ['T2-07 · Isabelle Bennet — police statement',[1],['PAR-005']],
+ ['T2-08 · Taylor Soto — police statement',[2],['STU-004']],
+ ['T2-09 · Alex Rivera — police statement (source header mislabeled)',[3],['STU-002']],
+ ['T2-10 · Andi Ortega — police statement',[4],['TCH-001']],
+ ['T2-11 · Hudson James — police statement',[5],['TCH-002']],
+ ['T2-12 · Fran Ames — police statement',[6],['TCH-003']],
+ ['T2-13 · Fernandez and Gray — joint police interview',[7,8],['PRI-001','PRI-002']]
+ ];
+ const created=[],now=new Date().toISOString();
+ try{
+ for(const [title,pages,ids] of specs){
+ const out=await PDFDocument.create();for(const page of await out.copyPages(pdf,pages.map(n=>n-1)))out.addPage(page);
+ const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.writeFileSync(file,await out.save(),{mode:0o600});created.push(file);
+ db.documents[id]={id,title,pages,category:'Evidence',caseId:scope,masterId:source.id,teamIds:[],characterIds:[...new Set([...core,...ids])].filter(eligible),everyone:false,released:true,createdAt:now};
+ }
+ if(!Object.values(db.documents).some(d=>d.caseId===scope&&/^T1-/.test(d.title))){
+ for(const d of Object.values(db.documents).filter(d=>d.caseId==='PDC-2026-004'&&/^T1-/.test(d.title))){
+ const id=crypto.randomUUID(),file=path.join(DOCUMENTS,id+'.pdf');fs.copyFileSync(path.join(DOCUMENTS,d.id+'.pdf'),file);created.push(file);
+ const {presentedAt,presentedBy,...rest}=d;
+ db.documents[id]={...rest,id,caseId:scope,masterId:null,characterIds:[...new Set([...d.characterIds,...core,'EXP-001','EXP-002','EXP-003'])].filter(eligible),everyone:false,released:true,createdAt:now};
+ }}
+ db.masters[source.id]={...source,caseId:scope,importHash:hash};saveRegistry(db);
+ }catch(e){for(const f of created)fs.rmSync(f,{force:true});throw e;}
+ return true;
+}
+
+module.exports = {handleRegistry,duplicateCaseDocuments,repairTrial1Packet:async()=>{const a=await repairTrial1Packet();const b=await repairTrial2Packet();return a||b;}};
